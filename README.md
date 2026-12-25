@@ -110,6 +110,7 @@ O aplicativo **se atualiza sozinho**: quando sai uma versão nova, ele avisa ao 
 - Senhas ficam guardadas de forma protegida no servidor, nunca em texto aberto.
 - O pagamento acontece na página da InfinitePay: o AgendaFio não vê nem guarda número de cartão.
 - Ao excluir a conta pelo botão “Não renovar”, os dados são apagados de verdade.
+- O aplicativo Android (versão 1.0.13) foi analisado no **VirusTotal** e passou limpo: **0 de 65 antivírus** sinalizaram qualquer problema. Veja o relatório completo: https://www.virustotal.com/gui/file/089434fa2971a6f6ff81e70dfc3bc8d65ca90d401072ecedafde54e6e100696b (SHA-256 do APK: `089434fa2971a6f6ff81e70dfc3bc8d65ca90d401072ecedafde54e6e100696b`).
 
 ## Como o projeto é feito (para quem programa)
 
