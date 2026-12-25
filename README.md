@@ -122,4 +122,4 @@ O aplicativo **se atualiza sozinho**: quando sai uma versão nova, ele avisa ao 
 
 ## Créditos
 
-O AgendaFio foi criado pelo **Diego Vansavis** para ajudar barbeiros da cidade dele a organizarem a agenda e não perderem cliente por falta de resposta rápida. 💈
+O AgendaFio foi criado pelo **Diego Vansavis** junto com a **IA Muse** (Meta AI), para ajudar barbeiros da cidade dele a organizarem a agenda e não perderem cliente por falta de resposta rápida. 💈
