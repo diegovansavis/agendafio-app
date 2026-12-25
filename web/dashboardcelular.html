@@ -1,0 +1,1952 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>AgendaFio Mobile Pro</title>
+    
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=swap" rel="stylesheet">
+    <script>
+        // Registro do Service Worker para PWA
+        const IS_APP = /AgendaFioAndroid/.test(navigator.userAgent) || !!window.AgendaFioNative;
+        if (IS_APP && 'serviceWorker' in navigator) {
+            // Dentro do APK não usa service worker: remove registro antigo que
+            // segurava a interface velha em cache.
+            navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister())).catch(() => {});
+            if (window.caches) caches.keys().then(keys => keys.forEach(k => caches.delete(k))).catch(() => {});
+        }
+        if (!IS_APP && 'serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/service-worker.js')
+                    .then(reg => console.log('SW registrado mobile:', reg.scope))
+                    .catch(err => console.error('Erro SW mobile:', err));
+            });
+        }
+    </script>
+    
+    <style>
+        :root {
+            --bg: #030712;
+            --surface: rgba(30, 41, 59, 0.5);
+            --primary: #3b82f6;
+            --primary-glow: rgba(59, 130, 246, 0.5);
+            --primary-gradient: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            --accent: #a78bfa;
+            --text: #f8fafc;
+            --text-muted: #94a3b8;
+            --border: rgba(255, 255, 255, 0.1);
+            --danger: #ef4444;
+            --success: #10b981;
+            --warning: #f59e0b;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Outfit', sans-serif; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            background: var(--bg);
+            background-image: radial-gradient(circle at 0% 0%, rgba(59, 130, 246, 0.1) 0%, transparent 40%);
+            color: var(--text);
+            padding-bottom: 100px;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* --- UI Elements --- */
+        .card { 
+            background: var(--surface); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border-radius: 24px; padding: 20px; margin-bottom: 15px; border: 1px solid var(--border);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .btn-primary { 
+            width: 100%; padding: 16px; background: var(--primary-gradient); color: white; border: none; 
+            border-radius: 16px; font-weight: 800; font-size: 15px; box-shadow: 0 10px 20px rgba(59, 130, 246, 0.3); 
+            transition: 0.2s; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
+        }
+        .btn-outline { 
+            width: 100%; padding: 14px; background: rgba(255,255,255,0.05); color: var(--text); 
+            border: 1px solid var(--border); border-radius: 14px; font-weight: 600; font-size: 14px; cursor: pointer;
+        }
+
+        .field-group { margin-bottom: 15px; }
+        .field-group label { display: block; font-size: 11px; font-weight: 700; color: var(--text-muted); margin-bottom: 8px; text-transform: uppercase; }
+        
+        input, select, textarea { 
+            width: 100%; padding: 14px; border-radius: 14px; background: rgba(0,0,0,0.3); 
+            border: 1px solid var(--border); color: white; font-size: 15px; outline: none; transition: 0.3s;
+        }
+        input:focus { border-color: var(--primary); background: rgba(0,0,0,0.5); }
+
+        /* --- Header --- */
+        header { padding: 25px 20px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: rgba(3, 7, 18, 0.8); backdrop-filter: blur(20px); z-index: 1000; }
+        .profile-header { display: flex; align-items: center; gap: 12px; }
+        .profile-img { width: 42px; height: 42px; border-radius: 50%; background: var(--primary-gradient); display: flex; align-items: center; justify-content: center; font-weight: 800; border: 2px solid var(--border); overflow: hidden; }
+        .profile-img img { width: 100%; height: 100%; object-fit: cover; }
+        .welcome-text h2 { font-size: 20px; font-weight: 800; }
+        .welcome-text p { font-size: 12px; color: var(--text-muted); }
+
+        /* --- Stats --- */
+        .scroller { padding: 0 20px 20px; display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; }
+        .stat-card { 
+            min-width: 120px; flex: 1; background: rgba(255, 255, 255, 0.03); padding: 18px; border-radius: 20px; 
+            border: 1px solid var(--border); position: relative; transition: 0.3s;
+        }
+        .stat-card.active { border-color: var(--primary); background: rgba(59, 130, 246, 0.1); box-shadow: 0 0 15px rgba(59, 130, 246, 0.2); }
+        .stat-value { font-size: 24px; font-weight: 800; margin-bottom: 4px; display: block; }
+        .stat-label { font-size: 10px; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+
+        /* --- Navigation --- */
+        .bottom-nav { 
+            position: fixed; bottom: 20px; left: 20px; right: 20px; height: 75px; 
+            background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+            border-radius: 25px; border: 1px solid var(--border); display: flex; justify-content: space-around; align-items: center; z-index: 5000;
+        }
+        .nav-btn { background: none; border: none; color: var(--text-muted); display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; }
+        .nav-btn.active { color: var(--primary); }
+        .nav-btn span { font-size: 26px; }
+        .nav-btn label { font-size: 10px; font-weight: 700; }
+        .fab { width: 58px; height: 58px; background: var(--primary-gradient); color: white; border-radius: 20px; display: flex; align-items: center; justify-content: center; margin-top: -55px; box-shadow: 0 8px 25px rgba(59, 130, 246, 0.4); border: none; }
+
+        /* --- Drawer --- */
+        .drawer { position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(10px); z-index: 6000; display: none; justify-content: flex-end; }
+        .drawer-content { width: 80%; height: 100%; background: #0b0f1a; padding: 40px 20px; border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; }
+        .drawer-header { margin-bottom: 30px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+        .drawer-header img { width: 80px; height: 80px; border-radius: 20px; object-fit: cover; border: 2px solid var(--primary); }
+        .menu-item { display: flex; align-items: center; gap: 15px; padding: 15px 20px; color: white; text-decoration: none; border-radius: 16px; font-weight: 600; font-size: 15px; margin-bottom: 10px; background: rgba(255,255,255,0.03); border: 1px solid transparent; }
+        .menu-item.active { background: rgba(59, 130, 246, 0.1); border-color: var(--primary); color: var(--primary); }
+
+        /* --- Calendar --- */
+        .calendar-card { background: rgba(255,255,255,0.03); border-radius: 20px; padding: 20px; border: 1px solid var(--border); margin-bottom: 20px; }
+        .calendar-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+        .cal-day-name { font-size: 12px; color: var(--text-muted); font-weight: 600; text-align: center; padding-bottom: 10px; }
+        .cal-day { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 10px; cursor: pointer; font-size: 14px; position: relative; }
+        .cal-day.today { border: 1px solid var(--primary); color: var(--primary); font-weight: 700; }
+        .cal-day.holiday { color: var(--danger); }
+        .cal-day.active { background: var(--primary); color: white; font-weight: 700; box-shadow: 0 4px 12px var(--primary-glow); }
+        .cal-day.other-month { opacity: 0.2; }
+        .cal-day.holiday::after { content: ''; position: absolute; bottom: 4px; width: 4px; height: 4px; background: var(--danger); border-radius: 50%; }
+        .day-dot { position: absolute; bottom: 4px; width: 4px; height: 4px; background: var(--primary); border-radius: 50%; }
+        .cal-day.active .day-dot { background: white; }
+        .btn-icon { background: rgba(255,255,255,0.05); color: white; border: none; width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+
+        /* --- Overlays --- */
+        .fullscreen-overlay { position: fixed; inset: 0; z-index: 100000; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px; text-align: center; }
+        .toast { display: none; position: fixed; bottom: 115px; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, 0.97); backdrop-filter: blur(10px); border: 1px solid var(--primary); border-radius: 20px; padding: 16px 24px; align-items: center; gap: 12px; z-index: 10000; box-shadow: 0 20px 50px rgba(0,0,0,0.6); width: 85%; animation: slideUp 0.3s ease; }
+        @keyframes slideUp { from { opacity:0; transform: translateX(-50%) translateY(20px); } to { opacity:1; transform: translateX(-50%) translateY(0); } }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(8px); z-index: 10000; display: none; align-items: center; justify-content: center; padding: 20px; }
+        .modal-sheet { width: 100%; background: #0d1526; border-radius: 30px; padding: 30px 25px; border: 1px solid var(--border); max-height: 90vh; overflow-y: auto; box-shadow: 0 30px 80px rgba(0,0,0,0.6); }
+
+        .tab-content { display: none; padding: 0 20px; animation: fadeIn 0.4s ease; }
+        .tab-content.active { display: block; }
+        .list-item { display: flex; align-items: center; gap: 15px; padding: 18px; background: rgba(255, 255, 255, 0.03); border-radius: 22px; margin-bottom: 12px; border: 1px solid var(--border); }
+    </style>
+</head>
+
+<body>
+
+    <div id="loadingOverlay" class="fullscreen-overlay" style="z-index: 200000;">
+        <div style="width: 40px; height: 40px; border: 4px solid rgba(59,130,246,0.1); border-left-color: var(--primary); border-radius: 50%; animation: spin 1s linear infinite;"></div>
+        <p style="margin-top: 15px; font-size: 14px; color: var(--text-muted);">Preparando sua Agenda...</p>
+    </div>
+
+    <div id="audioUnlock" class="fullscreen-overlay" style="display:none">
+        <div style="width: 80px; height: 80px; background: rgba(59,130,246,0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: 25px;">
+            <span class="material-symbols-rounded" style="font-size: 40px; color: var(--primary);">volume_up</span>
+        </div>
+        <h2 style="font-size: 22px; font-weight: 800; margin-bottom: 10px;">Som de Notificações</h2>
+        <p style="color: var(--text-muted); margin-bottom: 35px; font-size: 14px;">Ative o som para receber alertas em tempo real.</p>
+        <button class="btn-primary" style="max-width: 250px;" onclick="unlockAudio()">Entrar no Dashboard</button>
+    </div>
+
+    <div id="lockdownOverlay" class="fullscreen-overlay" style="display:none; z-index:150000; background: rgba(3, 7, 18, 0.97);">
+        <span class="material-symbols-rounded" style="font-size: 64px; color: var(--danger); margin-bottom: 20px;">lock</span>
+        <h2 style="font-size: 24px; font-weight: 800; margin-bottom: 10px;">Acesso Bloqueado</h2>
+        <p id="lockdownMessage" style="color: var(--text-muted); margin-bottom: 30px; font-size: 15px;">Sua assinatura expirou. Para manter o controle da sua barbearia, renove sua conta agora.</p>
+        <button class="btn-primary" style="max-width: 320px; margin-bottom: 15px;" onclick="upgradeToPro(this)" id="lockdownBtn">Renovar PRO — R$ 19,90</button>
+        <button class="btn-outline" style="max-width: 320px; margin-bottom: 15px; border-color: var(--danger); color: var(--danger);" onclick="openDeleteAccount(false)">Não renovar</button>
+        <button class="btn-outline" style="max-width: 320px;" onclick="logout()">Sair da Conta</button>
+    </div>
+
+
+    <div id="deleteAccountModal" class="fullscreen-overlay" style="display:none; z-index:160000; background: rgba(3, 7, 18, 0.97);">
+        <span class="material-symbols-rounded" style="font-size: 64px; color: var(--danger); margin-bottom: 20px;">warning</span>
+        <h2 style="font-size: 24px; font-weight: 800; margin-bottom: 10px;">Excluir minha conta</h2>
+        <p style="color: var(--text-muted); margin-bottom: 20px; font-size: 15px; max-width: 340px;">Sua conta será excluída e <strong>todos os seus dados e configurações serão apagados</strong> (agendamentos, clientes, serviços, equipe e financeiro). Essa ação não tem volta.</p>
+        <label style="display:block; width:100%; max-width:320px; text-align:left; font-size:13px; font-weight:700; margin-bottom:8px;">Digite a senha da sua conta para confirmar:</label>
+        <input id="deleteAccountPassword" type="password" autocomplete="current-password" placeholder="Sua senha" style="width:100%; max-width:320px; box-sizing:border-box; padding:14px; border-radius:12px; background:rgba(0,0,0,0.25); color:white; border:1px solid var(--border); margin-bottom:8px;">
+        <p id="deleteAccountError" style="display:none; color: var(--danger); font-size:13px; font-weight:700; max-width:320px; margin:0 0 12px;"></p>
+        <button class="btn-primary" id="deleteAccountBtn" style="max-width: 320px; margin-bottom: 15px; background: var(--danger);" onclick="confirmDeleteAccount()">Excluir minha conta</button>
+        <button class="btn-outline" style="max-width: 320px;" onclick="closeDeleteAccount()">Cancelar</button>
+    </div>
+
+    <header>
+        <div class="profile-header">
+            <div class="profile-img" id="m-user-initial">B</div>
+            <div class="welcome-text">
+                <h2 id="m-user-title">Olá!</h2>
+                <p id="m-today-date">...</p>
+            </div>
+        </div>
+        <span class="material-symbols-rounded" style="color: var(--text-muted);">notifications</span>
+    </header>
+
+    <div id="planBanner" style="display:none; margin: 0 20px 15px; padding: 16px; border-radius: 18px; border: 1px solid #f59e0b; background: rgba(245,158,11,0.12);">
+        <div id="planBannerText" style="font-weight:700; font-size:14px; margin-bottom:12px;"></div>
+        <button class="btn-primary" onclick="upgradeToPro()" id="planBannerBtn">Renovar PRO — R$ 19,90</button>
+        <button class="btn-outline" style="margin-top:10px; border-color: var(--danger); color: var(--danger);" onclick="openDeleteAccount(false)">Não renovar</button>
+    </div>
+
+    <div class="scroller">
+        <div class="stat-card active" id="stat-1">
+            <span class="stat-value" id="s1">0</span>
+            <span class="stat-label">Hoje</span>
+        </div>
+        <div class="stat-card" id="stat-2">
+            <span class="stat-value" id="s2">R$ 0</span>
+            <span class="stat-label">Receita</span>
+        </div>
+        <div class="stat-card" id="stat-3">
+            <span class="stat-value" id="s3">0</span>
+            <span class="stat-label">Clientes</span>
+        </div>
+    </div>
+
+    <div id="t-home" class="tab-content active">
+        <div class="section-title"><span class="material-symbols-rounded">schedule</span> Próximos Horários</div>
+        <div id="m-next-list"></div>
+        <div class="card" style="margin-top: 20px;">
+            <div style="font-weight: 700; font-size: 14px; margin-bottom: 12px;">Link de Agendamento</div>
+            <div id="m-booking-url" style="background: rgba(0,0,0,0.3); padding: 12px; border-radius: 10px; font-family: monospace; font-size: 11px; color: var(--primary); word-break: break-all; margin-bottom: 15px;">...</div>
+            <button class="btn-primary" onclick="copyLink()">Copiar e Compartilhar</button>
+        </div>
+    </div>
+
+    <div id="t-agenda" class="tab-content">
+        <!-- Calendário -->
+        <div class="calendar-card">
+            <div class="calendar-header">
+                <h3 id="calendarMonth" style="font-size: 16px; font-weight: 700;">Mês</h3>
+                <div style="display: flex; gap: 8px;">
+                    <button class="btn-icon" onclick="changeMonth(-1)"><span class="material-symbols-rounded">chevron_left</span></button>
+                    <button class="btn-icon" onclick="changeMonth(1)"><span class="material-symbols-rounded">chevron_right</span></button>
+                </div>
+            </div>
+            <div class="calendar-grid" id="calendarGrid"></div>
+            <div id="holidayInfo" style="display:none; margin-top:10px;"><p id="holidayName" style="font-size:12px; color:var(--danger); font-weight:600;"></p></div>
+        </div>
+
+        <div class="card" style="padding: 0; overflow: hidden; margin-bottom: 25px;">
+            <div style="padding: 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
+                <span id="selectedDayTitle" style="font-weight: 700; font-size: 16px;">Horários de Hoje</span>
+            </div>
+            <div id="m-agenda-list" style="padding: 10px 20px 20px;"></div>
+        </div>
+
+        <!-- Lista de Espera -->
+        <div id="card-waitlist" class="card" style="border-top: 4px solid var(--primary); margin-bottom: 40px; padding: 0;">
+            <div style="padding: 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-weight: 700; font-size: 16px;">Lista de Espera</span>
+                <span id="waitlistCount" style="background:var(--primary); color:white; font-size:12px; font-weight:800; padding:4px 10px; border-radius:12px;">0</span>
+            </div>
+            <div id="waitlistItems" style="max-height: 300px; overflow-y: auto;">
+                <p style="color:var(--text-muted); font-size:13px; text-align:center; padding:20px;">Ninguém na fila por enquanto.</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="t-clientes" class="tab-content">
+        <div class="section-title">Diretório de Clientes</div>
+        <input type="text" placeholder="Buscar por nome ou telefone..." onkeyup="searchClients(this.value)" style="margin-bottom: 20px;">
+        <div id="m-client-list"></div>
+
+        <!-- SEÇÃO MARKETING -->
+        <div id="card-marketing" style="margin-top: 30px; border-radius: 20px; border: 1px solid rgba(239,68,68,0.3); background: rgba(239,68,68,0.05); padding: 20px;">
+            <div style="display:flex; align-items:center; gap:10px; margin-bottom:5px;">
+                <span class="material-symbols-rounded" style="color:var(--danger); font-size:22px;">campaign</span>
+                <span style="font-weight:800; color:var(--danger); font-size:14px;">Ações de Marketing: Atrair Clientes Sumidos</span>
+            </div>
+            <p style="font-size:12px; color:var(--text-muted); margin-bottom:15px;">Estes clientes não aparecem há mais de 30 dias. Toque para enviar um convite de retorno.</p>
+            <div id="m-inactive-clients"><p style="color:var(--text-muted); font-size:13px; text-align:center;">Carregando...</p></div>
+        </div>
+    </div>
+
+    <!-- MODAL NOTAS DO CLIENTE -->
+    <div id="modal-notes" class="modal-overlay" onclick="closeModals()">
+        <div class="modal-sheet" onclick="event.stopPropagation()">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:20px;">
+                <h3 id="notes-modal-title" style="font-size:17px; font-weight:800;">Notas do Cliente</h3>
+                <button onclick="closeModals()" style="background:rgba(255,255,255,0.07); border:1px solid var(--border); color:var(--text-muted); width:36px; height:36px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;">
+                    <span class="material-symbols-rounded" style="font-size:20px;">close</span>
+                </button>
+            </div>
+            <input type="hidden" id="notes-phone">
+            <div class="field-group"><label>Anotações Privadas</label><textarea id="notes-text" style="height:140px; resize:none;" placeholder="Preferências, observações, alergias..."></textarea></div>
+            <button class="btn-primary" onclick="saveClientNotes()">Salvar Notas</button>
+        </div>
+    </div>
+
+    <div id="t-equipe" class="tab-content">
+        <div class="section-title">Minha Equipe</div>
+        
+        <div class="card" style="margin-bottom: 25px;">
+            <div style="font-weight:700; font-size:16px; margin-bottom:15px;">Adicionar Colaborador</div>
+            <input type="hidden" id="staffId">
+            <div class="field-group"><label>Nome</label><input type="text" id="staffName" placeholder="Ex: Diego"></div>
+            <div class="field-group"><label>Comissão (%)</label><input type="number" id="staffCommission" placeholder="Ex: 50"></div>
+            <button class="btn-primary" id="btnSaveStaff" onclick="saveStaff()">Salvar Colaborador</button>
+        </div>
+
+        <div class="card" style="padding:0; overflow:hidden;">
+            <div style="padding: 20px; border-bottom: 1px solid var(--border); font-weight:700; font-size:16px;">Equipe Atual</div>
+            <div id="m-staff-list" style="padding: 10px 20px 20px;"></div>
+        </div>
+    </div>
+
+    <div id="t-servicos" class="tab-content">
+        <div class="section-title">Meus Serviços</div>
+        
+        <div class="card" style="margin-bottom: 25px;">
+            <div style="font-weight:700; font-size:16px; margin-bottom:15px;">Adicionar Serviço</div>
+            <input type="hidden" id="svcId">
+            <div class="field-group"><label>Nome do Serviço</label><input type="text" id="svcName" placeholder="Ex: Corte Degradê"></div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                <div class="field-group"><label>Preço (R$)</label><input type="number" id="svcPrice" placeholder="Ex: 35"></div>
+                <div class="field-group"><label>Duração (min)</label><input type="number" id="svcDuration" placeholder="Ex: 30"></div>
+            </div>
+            <button class="btn-primary" id="btnSaveService" onclick="saveService()">Salvar Serviço</button>
+        </div>
+
+        <div class="card" style="padding:0; overflow:hidden;">
+            <div style="padding: 20px; border-bottom: 1px solid var(--border); font-weight:700; font-size:16px;">Serviços Oferecidos</div>
+            <div id="m-service-list" style="padding: 10px 20px 20px;"></div>
+        </div>
+    </div>
+
+    <div id="t-galeria" class="tab-content">
+        <div class="section-title">Galeria de Cortes</div>
+        
+        <div class="card" style="margin-bottom: 25px;">
+            <div style="font-weight:700; font-size:16px; margin-bottom:15px;">Adicionar Foto</div>
+            <input type="hidden" id="photoId">
+            <div class="field-group"><label>URL da Foto (Drive/Imgur)</label><input type="text" id="photoUrl" placeholder="https://..."></div>
+            <div class="field-group"><label>Legenda / Categoria</label><input type="text" id="photoTitle" placeholder="Ex: Degradê Navalhado"></div>
+            
+            <button class="btn-primary" id="btnSavePhoto" onclick="savePhoto()" style="margin-bottom: 10px;">Salvar Imagem</button>
+            
+            <div style="position: relative; width: 100%;">
+                <label class="btn-primary" style="display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--surface); border: 1px dashed var(--primary); color: var(--primary); cursor: pointer;">
+                    <span class="material-symbols-rounded">add_a_photo</span> Escolher do Celular
+                    <input type="file" id="fileInput" accept="image/*" style="display: none;" onchange="uploadFile(this)">
+                </label>
+            </div>
+        </div>
+
+        <div class="card" style="padding:0; overflow:hidden;">
+            <div style="padding: 20px; border-bottom: 1px solid var(--border); font-weight:700; font-size:16px;">Meu Portfólio</div>
+            <div id="m-gallery-grid" style="padding: 15px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;"></div>
+        </div>
+    </div>
+
+    <div id="t-financeiro" class="tab-content">
+        <div class="section-title">Financeiro</div>
+        
+        <div style="display: grid; grid-template-columns: 1fr; gap: 10px; margin-bottom: 25px;">
+            <div class="card" style="padding: 15px; display:flex; align-items:center; gap:15px; margin-bottom:0;">
+                <div style="width:45px; height:45px; background:rgba(16,185,129,0.1); color:#10b981; border-radius:12px; display:flex; align-items:center; justify-content:center;"><span class="material-symbols-rounded">payments</span></div>
+                <div>
+                    <div style="color:var(--text-muted); font-size:12px; margin-bottom:2px;">Faturamento Bruto</div>
+                    <div id="totalGross" style="font-weight:800; font-size:18px;">R$ 0,00</div>
+                </div>
+            </div>
+            <div class="card" style="padding: 15px; display:flex; align-items:center; gap:15px; margin-bottom:0;">
+                <div style="width:45px; height:45px; background:rgba(239,68,68,0.1); color:#ef4444; border-radius:12px; display:flex; align-items:center; justify-content:center;"><span class="material-symbols-rounded">money_off</span></div>
+                <div>
+                    <div style="color:var(--text-muted); font-size:12px; margin-bottom:2px;">Total Comissões</div>
+                    <div id="totalCommissions" style="font-weight:800; font-size:18px;">R$ 0,00</div>
+                </div>
+            </div>
+            <div class="card" style="padding: 15px; display:flex; align-items:center; gap:15px; margin-bottom:0; border-color:var(--primary);">
+                <div style="width:45px; height:45px; background:rgba(59,130,246,0.1); color:var(--primary); border-radius:12px; display:flex; align-items:center; justify-content:center;"><span class="material-symbols-rounded">account_balance_wallet</span></div>
+                <div>
+                    <div style="color:var(--text-muted); font-size:12px; margin-bottom:2px;">Lucro Líquido (Casa)</div>
+                    <div id="netProfit" style="font-weight:800; font-size:18px; color:var(--primary);">R$ 0,00</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card" style="margin-bottom: 25px; text-align: center; border: 1px dashed var(--primary); background: rgba(59, 130, 246, 0.02); padding: 25px;">
+            <span class="material-symbols-rounded" style="font-size: 32px; color: var(--primary); margin-bottom: 10px;">picture_as_pdf</span>
+            <h3 style="margin: 0; font-size: 16px; font-weight: 700;">Relatório Executivo</h3>
+            <p style="color: var(--text-muted); font-size: 12px; margin-bottom: 15px;">PDF completo com estatísticas de serviços e comissões da equipe.</p>
+            <button onclick="exportFinancialPDF()" class="btn-primary" style="font-size: 14px; padding: 12px; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                <span class="material-symbols-rounded" style="font-size: 18px;">download</span> Baixar Relatório
+            </button>
+        </div>
+
+        <div class="card" style="margin-bottom: 25px;">
+            <div style="font-weight:700; font-size:16px; margin-bottom:15px; display:flex; align-items:center; gap:8px;">
+                <span class="material-symbols-rounded" style="color: var(--danger); font-size:20px;">money_off_csred</span> Lançar Saída (Despesa)
+            </div>
+            <div class="field-group"><label>Descrição</label><input type="text" id="expDesc" placeholder="Ex: Aluguel, Luz"></div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                <div class="field-group"><label>Valor (R$)</label><input type="number" id="expAmount" placeholder="Ex: 50"></div>
+                <div class="field-group"><label>Data</label><input type="date" id="expDate"></div>
+            </div>
+            <button class="btn-primary" onclick="addExpense()" style="background: var(--danger);">Registrar Despesa</button>
+        </div>
+
+        <div class="card" style="padding:0; overflow:hidden;">
+            <div style="padding: 20px; border-bottom: 1px solid var(--border); font-weight:700; font-size:16px;">Histórico de Despesas</div>
+            <div id="m-expenses-list" style="padding: 10px 20px 20px;"></div>
+        </div>
+    </div>
+
+    <div id="t-horarios" class="tab-content">
+        <div class="section-title">Meus Horários</div>
+        <div class="card">
+            <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 20px;">Defina seu horário de abertura, fechamento e almoço.</p>
+            
+            <div id="whFieldsGroup" style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; opacity: 0.6; pointer-events: none; transition: 0.3s; margin-bottom: 20px;">
+                <div class="field-group" style="margin-bottom:0;">
+                    <label>Abertura</label>
+                    <input type="time" id="whOpenTime" value="09:00" disabled>
+                </div>
+                <div class="field-group" style="margin-bottom:0;">
+                    <label>Fechamento</label>
+                    <input type="time" id="whCloseTime" value="20:00" disabled>
+                </div>
+                <div class="field-group" style="margin-bottom:0;">
+                    <label>Início Almoço</label>
+                    <input type="time" id="whLunchStart" value="12:00" disabled>
+                </div>
+                <div class="field-group" style="margin-bottom:0;">
+                    <label>Fim Almoço</label>
+                    <input type="time" id="whLunchEnd" value="13:00" disabled>
+                </div>
+            </div>
+            
+            <div style="display: flex; gap: 10px;">
+                <button id="btnEditWH" class="btn-primary" onclick="toggleWorkingHoursEdit()" style="background: rgba(255,255,255,0.05); color: white; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; gap: 8px;">
+                    <span class="material-symbols-rounded" style="font-size: 18px;">edit</span> Editar
+                </button>
+                <button id="btnSaveWH" class="btn-primary" onclick="saveWorkingHours(event)" style="display: none; align-items: center; justify-content: center; gap: 8px; flex: 2;">
+                    <span class="material-symbols-rounded" style="font-size: 18px;">save</span> Salvar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="t-config" class="tab-content">
+        <div class="section-title">Configurações</div>
+        
+        <div class="card" style="margin-bottom: 25px;">
+            <div class="card-title" style="margin-bottom: 15px; font-size: 16px;">Identidade Visual da Página</div>
+            <div class="field-group">
+                <label>Cor Principal do Agendamento</label>
+                <input type="color" id="primaryColor" class="form-control" style="height: 50px; padding: 5px; width: 100%; border-radius: 8px; border: 1px solid var(--border); background: var(--surface);" value="#3b82f6" onchange="updateBrandColor(this.value)">
+            </div>
+            <div class="field-group">
+                <label>Logo da Barbearia</label>
+                <label style="display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--surface); border: 2px dashed var(--primary); color: var(--primary); padding: 16px; border-radius: 12px; cursor: pointer; font-weight: 600;">
+                    <span class="material-symbols-rounded">add_a_photo</span> Escolher Logo
+                    <input type="file" id="logoFileInput" accept="image/*" style="display: none;" onchange="previewLogo(this)">
+                </label>
+                <div id="logoPreviewBox" style="display:none; margin-top: 12px; text-align: center;">
+                    <img id="logoPreview" src="" alt="Preview" style="max-height: 100px; max-width: 100%; border-radius: 10px; border: 1px solid var(--border);">
+                </div>
+            </div>
+            <button class="btn-primary" onclick="saveVisualSettings()">Salvar Identidade</button>
+        </div>
+
+        <div class="card" style="margin-bottom: 25px; border-left: 4px solid #f59e0b;">
+            <div class="card-title" style="margin-bottom: 10px; font-size: 16px;">Programa de Fidelidade</div>
+            <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 15px;">Quantos cortes o cliente precisa fazer para ganhar recompensa?</p>
+            <div class="field-group">
+                <label>Meta de Cortes (ex: 10)</label>
+                <input type="number" id="loyaltyGoal" value="10">
+            </div>
+            <button class="btn-primary" style="background:#f59e0b;" onclick="saveLoyaltyGoal()">Salvar Meta</button>
+        </div>
+
+        <div class="card" style="margin-bottom: 25px;">
+            <div class="card-title" style="margin-bottom: 15px; font-size: 16px;">Dados do Perfil</div>
+            <div style="display: grid; grid-template-columns: 1fr; gap: 15px; margin-bottom: 15px;">
+                <div class="field-group" style="margin-bottom:0;"><label>Nome Completo</label><input type="text" id="profileName" disabled style="opacity:0.6;"></div>
+                <div class="field-group" style="margin-bottom:0;"><label>E-mail (Login)</label><input type="email" id="profileEmail" disabled style="opacity:0.6;"></div>
+                <div class="field-group" style="margin-bottom:0;"><label>Nome da Barbearia</label><input type="text" id="profileBarbershopName" disabled style="opacity:0.6;"></div>
+                <div class="field-group" style="margin-bottom:0;"><label>CPF/CNPJ</label><input type="text" id="profileCpf" placeholder="000.000.000-00" maxlength="18"></div>
+            </div>
+
+            <div class="card-title" style="font-size: 14px; margin-top: 20px; margin-bottom: 15px; color: var(--primary);">Dados Editáveis</div>
+            <div style="display: grid; grid-template-columns: 1fr; gap: 15px; margin-bottom: 20px;">
+                <div class="field-group" style="margin-bottom:0;"><label>Telefone/WhatsApp</label><input type="text" id="profilePhone" placeholder="(00) 00000-0000"></div>
+                <div class="field-group" style="margin-bottom:0;"><label>CEP</label><input type="text" id="profileCep" placeholder="00000-000" onkeyup="this.value=this.value.replace(/\\D/g,'').replace(/^(\\d{5})(\\d)/,'$1-$2')" maxlength="9" onblur="searchCepProfile(this.value)"></div>
+                <div class="field-group" style="margin-bottom:0;"><label>Endereço Completo</label><input type="text" id="profileAddress" placeholder="Nome da Rua/Avenida"></div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div class="field-group" style="margin-bottom:0;"><label>Número</label><input type="text" id="profileAddressNumber" placeholder="123"></div>
+                    <div class="field-group" style="margin-bottom:0;"><label>Estado</label><input type="text" id="profileState" placeholder="SP"></div>
+                </div>
+                <div class="field-group" style="margin-bottom:0;"><label>Complemento</label><input type="text" id="profileComplement" placeholder="Sala, andar, ponto de ref."></div>
+                <div class="field-group" style="margin-bottom:0;"><label>Cidade</label><input type="text" id="profileCity" placeholder="Sua Cidade"></div>
+            </div>
+            <button class="btn-primary" onclick="saveProfileSettings()" style="background: var(--success); margin-bottom: 15px;">Salvar Perfil</button>
+            
+            <div style="border-top: 1px solid var(--border); padding-top: 25px; margin-top: 10px;">
+                <div style="display:flex; align-items:center; gap:10px; margin-bottom:15px;">
+                    <span class="material-symbols-rounded" style="color:var(--primary);">help</span>
+                    <span style="font-weight:700; font-size:16px;">Ajuda e Suporte</span>
+                </div>
+                <button class="btn-outline" onclick="startTutorial()" style="display:flex; align-items:center; justify-content:center; gap:8px;">
+                    <span class="material-symbols-rounded" style="font-size:18px;">play_circle</span> Rever Tutorial Completo
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-add" class="modal-overlay" onclick="closeModals()">
+        <div class="modal-sheet" onclick="event.stopPropagation()">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 25px;">
+                <h3 style="font-size:18px; font-weight:800;">Novo Agendamento</h3>
+                <button onclick="closeModals()" style="background: rgba(255,255,255,0.08); border: 1px solid var(--border); color: var(--text-muted); width:36px; height:36px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;">
+                    <span class="material-symbols-rounded" style="font-size:20px;">close</span>
+                </button>
+            </div>
+            <div class="field-group"><label>Cliente</label><input type="text" id="add-name" placeholder="Nome do cliente"></div>
+            <div class="field-group"><label>WhatsApp (Opcional)</label><input type="tel" id="add-phone" placeholder="(00) 00000-0000"></div>
+            <div class="field-group"><label>Serviço</label><select id="add-service"></select></div>
+            <div class="field-group"><label>Profissional</label><select id="add-staff"></select></div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px;">
+                <div class="field-group" style="margin-bottom:0;"><label>Data</label><input type="date" id="add-date"></div>
+                <div class="field-group" style="margin-bottom:0;"><label>Hora</label><input type="time" id="add-time"></div>
+            </div>
+
+            <div style="background: rgba(59, 130, 246, 0.05); border: 1px dashed var(--primary); padding: 15px; border-radius: 12px; margin-bottom: 20px; display: flex; align-items: center; gap: 12px;">
+                <input type="checkbox" id="add-is-mensalista" style="width: 20px; height: 20px; cursor: pointer;">
+                <div>
+                    <label for="add-is-mensalista" style="font-weight: 700; font-size: 14px; cursor: pointer;">Marcar como Mensalista</label>
+                    <p style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Gera este horário para as próximas 4 semanas.</p>
+                </div>
+            </div>
+
+            <button class="btn-primary" onclick="saveAppointment()" id="btnSaveAppt">Confirmar Horário</button>
+        </div>
+    </div>
+
+    <div class="drawer" id="drawer" onclick="toggleMenu()">
+        <div class="drawer-content" onclick="event.stopPropagation()">
+            <!-- Botão fechar no topo -->
+            <button onclick="toggleMenu()" style="align-self:flex-end; background: rgba(255,255,255,0.07); border: 1px solid var(--border); color: var(--text-muted); width:40px; height:40px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center; margin-bottom: 20px;">
+                <span class="material-symbols-rounded" style="font-size:22px;">close</span>
+            </button>
+            <div class="drawer-header">
+                <img src="/favicon.png" id="m-shop-logo" alt="Logo">
+                <div>
+                    <h3 id="m-shop-name">AgendaFio</h3>
+                    <p id="m-user-email" style="font-size: 12px; color: var(--text-muted);"></p>
+                </div>
+            </div>
+
+            <a href="javascript:void(0)" class="menu-item" onclick="tab('equipe')"><span class="material-symbols-rounded">badge</span> Minha Equipe</a>
+            <a href="javascript:void(0)" class="menu-item" onclick="tab('servicos')"><span class="material-symbols-rounded">content_cut</span> Meus Serviços</a>
+            <a href="javascript:void(0)" class="menu-item" onclick="tab('galeria')"><span class="material-symbols-rounded">photo_library</span> Galeria/Estilos</a>
+            <a href="javascript:void(0)" class="menu-item" onclick="tab('financeiro')"><span class="material-symbols-rounded">payments</span> Financeiro</a>
+            <a href="javascript:void(0)" class="menu-item" onclick="tab('horarios')"><span class="material-symbols-rounded">schedule</span> Horários</a>
+            <a href="javascript:void(0)" class="menu-item" onclick="tab('config')"><span class="material-symbols-rounded">settings</span> Configurações</a>
+            <button class="btn-outline" style="margin-top: auto; border-color: var(--danger); color: var(--danger);" onclick="toggleMenu(); openDeleteAccount(true)">Excluir Conta</button>
+            <button class="btn-outline" style="margin-top: 10px; border-color: var(--danger); color: var(--danger);" onclick="logout()">Sair da Conta</button>
+        </div>
+    </div>
+
+    <nav class="bottom-nav">
+        <button class="nav-btn active" id="btn-home" onclick="tab('home')"><span class="material-symbols-rounded">home</span><label>Início</label></button>
+        <button class="nav-btn" id="btn-agenda" onclick="tab('agenda')"><span class="material-symbols-rounded">calendar_month</span><label>Agenda</label></button>
+        <button class="fab" onclick="openAddModal()"><span class="material-symbols-rounded" style="font-size: 32px;">add</span></button>
+        <button class="nav-btn" id="btn-clientes" onclick="tab('clientes')"><span class="material-symbols-rounded">group</span><label>Clientes</label></button>
+        <button class="nav-btn" id="btn-nav-menu" onclick="toggleMenu()"><span class="material-symbols-rounded">menu</span><label>Menu</label></button>
+    </nav>
+
+    <div id="modal-confirm" class="modal-overlay" style="z-index: 10001;" onclick="closeConfirmModal()">
+        <div class="modal-sheet" onclick="event.stopPropagation()" style="max-width: 320px; text-align: center; padding: 30px 20px;">
+            <div style="width: 60px; height: 60px; background: rgba(239, 68, 68, 0.1); color: var(--danger); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px;">
+                <span class="material-symbols-rounded" style="font-size: 32px;">warning</span>
+            </div>
+            <h3 style="font-size: 18px; font-weight: 800; margin-bottom: 10px;">Tem certeza?</h3>
+            <p id="confirm-msg" style="font-size: 14px; color: var(--text-muted); line-height: 1.5; margin-bottom: 25px;">Deseja realmente cancelar este agendamento?</p>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                <button id="confirm-yes" class="btn-primary" style="background: var(--danger); width: 100%;">SIM, CANCELAR</button>
+                <button onclick="closeConfirmModal()" class="btn-outline" style="width: 100%; border-color: var(--border);">DESISTIR</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast">
+        <span class="material-symbols-rounded" id="toast-icon">check_circle</span>
+        <span id="toast-msg">Mensagem!</span>
+    </div>
+
+    <script>
+        let user = null;
+        let services = [];
+        let staff = [];
+        let clients = [];
+        let appointments = [];
+        let holidays = [];
+        let currentDate = new Date();
+        const PUSH_SOUND = new Audio('/sonsdenotificacao/mensagempush.mp3');
+        PUSH_SOUND.loop = true;
+
+        async function init() {
+            const raw = localStorage.getItem('barber_user') || localStorage.getItem('user');
+            if (!raw) { window.location.href = '/login.html'; return; }
+            user = JSON.parse(raw);
+            // Atualiza os dados do perfil do servidor (ex.: CPF salvo no cadastro)
+            try {
+                const tk0 = localStorage.getItem('token');
+                const r0 = await fetch('/api/barber/' + user.id, { headers: tk0 ? { Authorization: 'Bearer ' + tk0 } : {} });
+                if (r0.ok) { user = { ...user, ...(await r0.json()) }; localStorage.setItem('user', JSON.stringify(user)); if (localStorage.getItem('barber_user')) localStorage.setItem('barber_user', JSON.stringify(user)); }
+            } catch (e) {}
+            updateUIBase();
+            renderPlanBanner();
+            await confirmPaymentReturn();
+            await fetchData();
+            if (user) setupRealtime();
+            document.getElementById('loadingOverlay').style.display = 'none';
+            if (!IS_APP) document.getElementById('audioUnlock').style.display = 'flex';
+            if (IS_APP && window.AgendaFioNative) {
+                const tk = localStorage.getItem('token');
+                if (tk) AgendaFioNative.setSession(tk, String(user.id));
+            }
+            
+            // Iniciar tutorial se for a primeira vez
+            const tutorialDone = localStorage.getItem('tutorial_mobile_completed_' + user.id);
+            if (!tutorialDone && typeof startTutorial === 'function') {
+                setTimeout(startTutorial, 1500);
+            }
+        }
+
+
+        function renderPlanBanner() {
+            const banner = document.getElementById('planBanner');
+            if (!banner || !user || !user.expires_at) return;
+            const daysLeft = Math.ceil((new Date(user.expires_at) - new Date()) / 864e5);
+            const txt = document.getElementById('planBannerText');
+            const btn = document.getElementById('planBannerBtn');
+            const lock = document.getElementById('lockdownOverlay');
+            if (daysLeft <= 0) {
+                txt.innerText = user.plan === 'pro' ? '⚠️ Seu PRO venceu. Renove por mais 30 dias no Pix ou cartão para continuar.' : '⚠️ Seu teste grátis acabou. Assine o PRO por 30 dias no Pix ou cartão.';
+                btn.innerText = (user.plan === 'pro' ? 'Renovar PRO' : 'Assinar PRO') + ' — R$ 19,90';
+                banner.style.display = 'block';
+                // Vencido bloqueia o painel (igual ao computador), sem apagar dados
+                if (lock) {
+                    document.getElementById('lockdownMessage').innerText = user.plan === 'pro'
+                        ? 'Sua assinatura expirou. Para manter o controle da sua barbearia, renove sua conta agora.'
+                        : 'Seu período de teste grátis expirou. Faça o upgrade para continuar gerenciando sua barbearia.';
+                    document.getElementById('lockdownBtn').innerText = (user.plan === 'pro' ? 'Renovar PRO' : 'Assinar PRO') + ' — R$ 19,90';
+                    lock.style.display = 'flex';
+                }
+            } else if (daysLeft <= 5) {
+                if (lock) lock.style.display = 'none';
+                txt.innerText = (user.plan === 'pro' ? `⚠️ Seu PRO vence em ${daysLeft} ${daysLeft === 1 ? 'dia' : 'dias'}.` : `⚠️ Seu teste grátis acaba em ${daysLeft} ${daysLeft === 1 ? 'dia' : 'dias'}.`) + ' Renove por mais 30 dias no Pix ou cartão.';
+                btn.innerText = (user.plan === 'pro' ? 'Renovar PRO' : 'Assinar PRO') + ' — R$ 19,90';
+                banner.style.display = 'block';
+            } else { banner.style.display = 'none'; if (lock) lock.style.display = 'none'; }
+        }
+        async function upgradeToPro(clickedBtn) {
+            if (!user || !user.id) return;
+            const btn = clickedBtn || document.getElementById('planBannerBtn');
+            if (btn) { btn.disabled = true; btn.innerText = 'Gerando pagamento...'; }
+            try {
+                const tk = localStorage.getItem('token');
+                const res = await fetch('/api/auth/upgrade', { method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...(tk ? { Authorization: 'Bearer ' + tk } : {}) },
+                    body: JSON.stringify({ userId: user.id }) });
+                const data = await res.json();
+                if (res.ok && data.checkoutUrl) window.location.href = data.checkoutUrl;
+                else { alert(data.error || 'Erro ao gerar pagamento. Tente de novo.'); if (btn) { btn.disabled = false; renderPlanBanner(); } }
+            } catch (e) { alert('Erro de conexão ao gerar pagamento.'); if (btn) { btn.disabled = false; renderPlanBanner(); } }
+        }
+        // Retorno do checkout InfinitePay: confirma o pagamento no servidor
+        async function confirmPaymentReturn() {
+            const q = new URLSearchParams(window.location.search);
+            if (!q.get('order_nsu')) return;
+            try {
+                const r = await fetch('/api/payments/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ order_nsu: q.get('order_nsu'), transaction_nsu: q.get('transaction_nsu'), slug: q.get('slug') }) });
+                const d = await r.json();
+                alert(d.success ? '✅ PRO ativo por mais 30 dias!' : (d.message || 'Pagamento ainda não confirmado.'));
+                history.replaceState({}, '', window.location.pathname);
+            } catch (e) {}
+        }
+
+        function updateUIBase() {
+            document.getElementById('m-user-title').innerText = 'Olá, ' + (user.name || 'Barbeiro').split(' ')[0] + '!';
+            document.getElementById('m-user-initial').innerText = (user.name || 'B').charAt(0).toUpperCase();
+            document.getElementById('m-today-date').innerText = new Date().toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' });
+            document.getElementById('m-shop-name').innerText = user.barbershop_name || 'AgendaFio';
+            document.getElementById('m-user-email').innerText = user.email;
+            if (user.logo_url) {
+                document.getElementById('m-shop-logo').src = user.logo_url;
+                document.getElementById('m-user-initial').innerHTML = `<img src="${user.logo_url}">`;
+            }
+            if (user.primary_color) {
+                document.documentElement.style.setProperty('--primary', user.primary_color);
+            }
+            const slug = (user.barbershop_name || 'shop').replace(/[^a-z0-9]/gi, '-').toLowerCase();
+            document.getElementById('m-booking-url').innerText = window.location.origin + '/b/' + slug;
+
+            // Populate Configs
+            const setVal = (id, val) => { const el = document.getElementById(id); if(el) el.value = val || ''; }
+            setVal('profileName', user.name);
+            setVal('profileEmail', user.email);
+            setVal('profileBarbershopName', user.barbershop_name);
+            setVal('profileCpf', user.cpf);
+            setVal('profileCep', user.cep);
+            setVal('profileState', user.state);
+            setVal('profilePhone', user.phone);
+            setVal('profileCity', user.city);
+            setVal('profileAddress', user.address);
+            setVal('profileAddressNumber', user.address_number);
+      setVal('profileComplement', user.complement);
+            
+            const goalInput = document.getElementById('loyaltyGoal');
+            if (goalInput) goalInput.value = localStorage.getItem('loyalty_goal_' + user.id) || 10;
+            
+            if (user.primary_color) {
+                const colorPicker = document.getElementById('primaryColor');
+                if(colorPicker) colorPicker.value = user.primary_color;
+            }
+            if (user.logo_url) {
+                const preview = document.getElementById('logoPreview');
+                const previewBox = document.getElementById('logoPreviewBox');
+                if (preview && previewBox) {
+                    preview.src = user.logo_url;
+                    previewBox.style.display = 'block';
+                }
+            }
+        }
+
+        async function fetchData() {
+            try {
+                const year = currentDate.getFullYear();
+                const [statsRes, staffRes, servRes, clientRes, holRes] = await Promise.all([
+                    fetch('/api/barber/dashboard-stats/' + user.id),
+                    fetch('/api/staff/' + user.id),
+                    fetch('/api/services/' + user.id),
+                    fetch('/api/barber/clients/' + user.id),
+                    fetch('https://brasilapi.com.br/api/feriados/v1/' + year).catch(() => ({ json: () => [] }))
+                ]);
+                const d = await statsRes.json();
+                staff = await staffRes.json();
+                services = await servRes.json();
+                clients = await clientRes.json();
+                holidays = await holRes.json();
+                appointments = d.todosAgendamentos || [];
+                window.allConfirmedAppointments = appointments;
+                
+                renderDashboard(d);
+                renderCalendar();
+                renderClientsList(clients);
+                renderStaffList();
+                renderServiceList();
+                fetchGallery();
+                fetchInactiveClients();
+                fetchWaitlist();
+                fetchExpenses();
+                fetchWorkingHours();
+                
+                document.getElementById('add-service').innerHTML = services.map(s => `<option value="${s.id}">${s.name} - R$ ${s.price}</option>`).join('');
+                document.getElementById('add-staff').innerHTML = staff.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+            } catch (e) { console.error(e); }
+        }
+
+        function renderDashboard(d) {
+            document.getElementById('s1').innerText = d.agendamentosHoje || 0;
+            document.getElementById('s2').innerText = 'R$ ' + (d.receitaPrevista || 0);
+            document.getElementById('s3').innerText = d.novosClientes || 0;
+            const container = document.getElementById('m-next-list');
+            if (d.proximosHorarios?.length) {
+                container.innerHTML = d.proximosHorarios.map(h => `
+                    <div class="list-item">
+                        <div style="flex:1">
+                            <div style="display:flex; justify-content:space-between; margin-bottom:5px">
+                                <h4 style="font-size:15px">${h.servico}</h4>
+                                <span style="font-weight:800; color:var(--primary)">R$ ${services.find(s=>s.name===h.servico)?.price||'--'}</span>
+                            </div>
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <div style="font-size:12px; color:var(--text-muted)">${h.horario} • ${h.data.split('-').reverse().slice(0,2).join('/')} • ${h.cliente}</div>
+                                <button onclick="cancelAppointment('${h.id}', '${h.cliente.replace(/'/g, "\\'")}', '${h.telefone}', '${h.horario}')" style="background:rgba(239,68,68,0.1); color:var(--danger); border:none; padding:4px 8px; border-radius:6px; font-size:10px; font-weight:700; cursor:pointer;">Cancelar</button>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            } else { container.innerHTML = '<div class="card" style="text-align:center; opacity:0.6">Nenhum agendamento para agora.</div>'; }
+        }
+
+        function renderCalendar() {
+            const grid = document.getElementById('calendarGrid');
+            const monthLabel = document.getElementById('calendarMonth');
+            grid.innerHTML = '';
+            const monthNames = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+            monthLabel.innerText = `${monthNames[currentDate.getMonth()]} ${currentDate.getFullYear()}`;
+
+            ["D", "S", "T", "Q", "Q", "S", "S"].forEach(d => { grid.innerHTML += `<div class="cal-day-name">${d}</div>`; });
+
+            const firstDay = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).getDay();
+            const lastDay = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
+            
+            for(let i=0; i<firstDay; i++) grid.innerHTML += `<div class="cal-day other-month"></div>`;
+
+            const today = new Date();
+            for(let d=1; d<=lastDay; d++) {
+                const dateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth()+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+                const holiday = holidays.find(h => h.date === dateStr);
+                const hasAppt = appointments.some(a => a.date === dateStr);
+                
+                let classes = 'cal-day';
+                if(d === today.getDate() && currentDate.getMonth() === today.getMonth() && currentDate.getFullYear() === today.getFullYear()) classes += ' today';
+                if(holiday) classes += ' holiday';
+                if(hasAppt) classes += ' has-appt';
+
+                const el = document.createElement('div');
+                el.className = classes;
+                el.innerHTML = d + (hasAppt ? '<span class="day-dot"></span>' : '');
+                
+                // Keep 'today' selected by default if we are in current month
+                if(d === today.getDate() && currentDate.getMonth() === today.getMonth() && currentDate.getFullYear() === today.getFullYear()) {
+                    el.classList.add('active');
+                    renderAgendaList(d);
+                    document.getElementById('selectedDayTitle').innerText = `Horários de Hoje`;
+                }
+
+                el.onclick = (e) => selectDay(e.currentTarget, d, holiday);
+                grid.appendChild(el);
+            }
+            
+            // If today wasn't rendered (different month), clear agenda list
+            if(currentDate.getMonth() !== today.getMonth() || currentDate.getFullYear() !== today.getFullYear()) {
+                document.getElementById('m-agenda-list').innerHTML = '<div style="text-align:center; padding: 20px; color:var(--text-muted); font-size:13px;">Selecione um dia.</div>';
+                document.getElementById('selectedDayTitle').innerText = `Horários`;
+            }
+        }
+
+        function selectDay(el, day, holiday) {
+            document.querySelectorAll('.cal-day').forEach(item => item.classList.remove('active'));
+            el.classList.add('active');
+            document.getElementById('selectedDayTitle').innerText = `Horários de ${String(day).padStart(2,'0')}/${String(currentDate.getMonth()+1).padStart(2,'0')}`;
+            renderAgendaList(day);
+            const hInfo = document.getElementById('holidayInfo');
+            if(holiday) { hInfo.style.display = 'block'; document.getElementById('holidayName').innerText = `🎉 Feriado: ${holiday.name}`; }
+            else { hInfo.style.display = 'none'; }
+        }
+
+        function changeMonth(dir) {
+            currentDate.setMonth(currentDate.getMonth() + dir);
+            renderCalendar();
+        }
+
+        function renderAgendaList(day) {
+            const container = document.getElementById('m-agenda-list');
+            const dateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth()+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+            const list = appointments.filter(a => a.date === dateStr).sort((a,b)=>a.time.localeCompare(b.time));
+            if (list.length) {
+                container.innerHTML = '<div style="margin-top:10px;">' + list.map(a => `
+                    <div style="display:flex; align-items:center; gap:15px; padding:15px 0; border-bottom:1px solid rgba(255,255,255,0.05);">
+                        <div style="width:45px; height:45px; border-radius:12px; background:rgba(59,130,246,0.1); color:var(--primary); display:flex; flex-direction:column; align-items:center; justify-content:center;">
+                            <span style="font-weight:800; font-size:14px;">${a.time.split(':')[0]}</span>
+                            <span style="font-size:10px; font-weight:700;">${a.time.split(':')[1]}</span>
+                        </div>
+                        <div style="flex:1">
+                            <h4 style="margin:0; font-size:15px; font-weight:700;">${a.customer_name}</h4>
+                            <p style="margin:2px 0 0; font-size:12px; color:var(--text-muted);">${a.service_name}</p>
+                        </div>
+                        <button onclick="cancelAppointment('${a.id}', '${a.customer_name.replace(/'/g, "\\'")}', '${a.customer_phone}', '${a.time}')" style="background:rgba(239,68,68,0.1); color:var(--danger); border:none; padding:6px 12px; border-radius:8px; font-size:11px; font-weight:700; cursor:pointer;">
+                            Cancelar
+                        </button>
+                    </div>
+                `).join('') + '</div>';
+            } else { container.innerHTML = '<div style="text-align:center; padding: 20px; color:var(--text-muted); font-size:13px;">Agenda livre para este dia.</div>'; }
+        }
+
+        async function fetchWaitlist() {
+            try {
+                const res = await fetch('/api/waitlist/' + user.id);
+                const data = await res.json();
+                if (!Array.isArray(data)) return;
+                document.getElementById('waitlistCount').innerText = data.length;
+                const container = document.getElementById('waitlistItems');
+                if (data.length === 0) {
+                    container.innerHTML = '<p style="color:var(--text-muted); font-size:13px; text-align:center; padding:20px;">Ninguém na fila por enquanto.</p>';
+                    return;
+                }
+                container.innerHTML = data.map(i => `
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; border-bottom: 1px solid var(--border);">
+                        <div>
+                            <div style="font-weight:700; font-size:14px;">${i.customer_name}</div>
+                            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Interesse: ${i.date}</div>
+                        </div>
+                        <a href="https://wa.me/55${i.customer_phone.replace(/\D/g, '')}" target="_blank" style="background:#25d366; color:white; border:none; padding:8px 12px; font-weight:700; border-radius:10px; text-decoration:none; font-size:11px; display:flex; align-items:center; gap:4px;">
+                            <span class="material-symbols-rounded" style="font-size:14px;">chat</span> Avisar
+                        </a>
+                    </div>
+                `).join('');
+            } catch(e) { console.error(e); }
+        }
+
+        function renderClientsList(list) {
+            const goal = parseInt(localStorage.getItem('loyalty_goal_' + user.id)) || 10;
+            const container = document.getElementById('m-client-list');
+            if (!list.length) {
+                container.innerHTML = '<div class="card" style="text-align:center; opacity:0.6">Nenhum cliente cadastrado ainda.</div>';
+                return;
+            }
+            container.innerHTML = list.map(c => {
+                const isMensalista = c.visitCount >= 4;
+                const loyaltyPct = Math.min((c.visitCount / goal) * 100, 100);
+                const safeName = (c.name || '').replace(/'/g, "\\'");
+                const safePhone = (c.phone || '').replace(/\D/g, '');
+                return `
+                <div class="card" style="padding:18px; margin-bottom:12px;">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:12px;">
+                        <div>
+                            <div style="font-weight:800; font-size:15px; margin-bottom:2px;">${c.name}</div>
+                            <div style="font-size:12px; color:var(--text-muted);">${c.phone}</div>
+                            <div style="font-size:11px; color:var(--primary); margin-top:4px; font-weight:600;">Última vez: ${c.lastVisit ? c.lastVisit.split('-').reverse().join('/') : '--/--/----'}</div>
+                        </div>
+                        <span style="padding:4px 10px; border-radius:8px; font-size:10px; font-weight:800; background:${isMensalista ? 'rgba(245,158,11,0.15)' : 'rgba(255,255,255,0.05)'}; color:${isMensalista ? '#f59e0b' : 'var(--text-muted)'}; border:1px solid ${isMensalista ? 'rgba(245,158,11,0.3)' : 'var(--border)'}">${isMensalista ? 'Mensalista' : 'Ocasional'}</span>
+                    </div>
+                    <div style="margin-bottom:14px;">
+                        <div style="font-size:10px; color:var(--text-muted); margin-bottom:5px; font-weight:700;">${c.visitCount}/${goal} Cortes ${c.visitCount >= goal ? '🎉' : ''}</div>
+                        <div style="height:6px; background:rgba(255,255,255,0.05); border-radius:6px; overflow:hidden;">
+                            <div style="width:${loyaltyPct}%; height:100%; background:var(--primary-gradient); border-radius:6px;"></div>
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                        <button onclick="openNotesModal('${safeName}', '${c.phone}')" style="flex:1; padding:10px; border-radius:12px; border:1px solid rgba(59,130,246,0.3); background:rgba(59,130,246,0.1); color:var(--primary); font-size:12px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px;">
+                            <span class="material-symbols-rounded" style="font-size:16px;">note_alt</span> Notas
+                        </button>
+                        <button onclick="sendMarketingWA('${c.phone}', '${safeName}')" style="flex:1; padding:10px; border-radius:12px; border:1px solid rgba(37,211,102,0.3); background:rgba(37,211,102,0.1); color:#25d366; font-size:12px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px;">
+                            <span class="material-symbols-rounded" style="font-size:16px;">chat</span> Whats
+                        </button>
+                        <button onclick="deleteClient('${c.phone}', '${safeName}')" style="padding:10px 14px; border-radius:12px; border:1px solid rgba(239,68,68,0.3); background:rgba(239,68,68,0.1); color:var(--danger); font-size:12px; cursor:pointer; display:flex; align-items:center; justify-content:center;">
+                            <span class="material-symbols-rounded" style="font-size:16px;">delete</span>
+                        </button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function searchClients(q) {
+            const filtered = clients.filter(c => c.name.toLowerCase().includes(q.toLowerCase()) || (c.phone||'').includes(q));
+            renderClientsList(filtered);
+        }
+
+        async function fetchInactiveClients() {
+            try {
+                const res = await fetch('/api/barber/inactive-clients/' + user.id);
+                const data = await res.json();
+                const container = document.getElementById('m-inactive-clients');
+                if (!Array.isArray(data) || data.length === 0) {
+                    container.innerHTML = '<p style="color:var(--text-muted); font-size:13px; text-align:center;">Nenhum cliente sumido por enquanto. Bom trabalho! 🎉</p>';
+                    return;
+                }
+                container.innerHTML = data.map(c => `
+                    <div style="padding:15px; background:rgba(255,255,255,0.03); border-radius:16px; margin-bottom:10px; border:1px solid rgba(239,68,68,0.2);">
+                        <div style="font-weight:800; font-size:14px; margin-bottom:3px;">${c.name}</div>
+                        <div style="font-size:12px; color:var(--text-muted); margin-bottom:12px;">Sumiço detectado: ${c.lastVisit}</div>
+                        <button onclick="sendMarketingWA('${c.phone}', '${c.name}')" style="width:100%; padding:10px; border-radius:12px; border:none; background:#25d366; color:white; font-weight:800; font-size:13px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px;">
+                            <span class="material-symbols-rounded" style="font-size:18px;">chat</span> Convidar de Volta no WhatsApp
+                        </button>
+                    </div>
+                `).join('');
+            } catch(e) { console.error('marketing:', e); }
+        }
+
+        async function openNotesModal(name, phone) {
+            document.getElementById('notes-modal-title').innerText = 'Notas: ' + name;
+            document.getElementById('notes-phone').value = phone;
+            document.getElementById('notes-text').value = 'Carregando...';
+            document.getElementById('modal-notes').style.display = 'flex';
+            try {
+                const res = await fetch('/api/barber/client-notes/' + user.id + '/' + encodeURIComponent(phone));
+                const data = await res.json();
+                document.getElementById('notes-text').value = data.notes || '';
+            } catch(e) { document.getElementById('notes-text').value = ''; }
+        }
+
+        async function saveClientNotes() {
+            const phone = document.getElementById('notes-phone').value;
+            const notes = document.getElementById('notes-text').value;
+            try {
+                const res = await fetch('/api/barber/client-notes', {
+                    method:'PATCH', headers:{'Content-Type':'application/json'},
+                    body: JSON.stringify({ barberId: user.id, phone, notes })
+                });
+                if(res.ok) { showToast('Notas salvas!'); closeModals(); }
+            } catch(e) { showToast('Erro!', 'error'); }
+        }
+
+        function sendMarketingWA(phone, name) {
+            const shopName = user.barbershop_name || 'nossa barbearia';
+            const slug = shopName.replace(/[^a-z0-9]/gi, '-').toLowerCase();
+            const link = window.location.origin + '/b/' + slug;
+            const msg = `Oi ${name}! 😊 Sentimos sua falta aqui na ${shopName}. Que tal agendar um horário? ${link}`;
+            if (window.AgendaFioNative && AgendaFioNative.checkNow) AgendaFioNative.checkNow();
+                window.open('https://wa.me/55' + phone.replace(/\D/g,'') + '?text=' + encodeURIComponent(msg), '_blank');
+        }
+
+        async function deleteClient(phone, name) {
+            if(!confirm('Excluir histórico de ' + name + '?')) return;
+            try {
+                const res = await fetch('/api/barber/clients/delete', {
+                    method:'DELETE', headers:{'Content-Type':'application/json'},
+                    body: JSON.stringify({ barberId: user.id, phone })
+                });
+                if(res.ok) { showToast('Cliente excluído'); fetchData(); }
+            } catch(e) {}
+        }
+
+        function renderStaffList() {
+            const container = document.getElementById('m-staff-list');
+            if(!staff || staff.length === 0) {
+                container.innerHTML = '<div style="text-align:center; padding: 20px; color:var(--text-muted); font-size:13px;">Nenhum colaborador cadastrado.</div>';
+                return;
+            }
+            container.innerHTML = staff.map(s => `
+                <div style="display:flex; align-items:center; justify-content:space-between; padding:15px 0; border-bottom:1px solid rgba(255,255,255,0.05);">
+                    <div>
+                        <div style="font-weight:800; font-size:15px;">${s.name}</div>
+                        <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">Comissão: <span style="color:var(--primary); font-weight:700;">${s.commission_percentage}%</span></div>
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                        <button onclick="editStaff('${s.id}', '${(s.name || '').replace(/'/g, "\\'")}', '${s.commission_percentage}')" style="background:rgba(59,130,246,0.1); color:var(--primary); border:none; width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; cursor:pointer;">
+                            <span class="material-symbols-rounded" style="font-size:18px;">edit</span>
+                        </button>
+                        <button onclick="removeStaff('${s.id}')" style="background:rgba(239,68,68,0.1); color:var(--danger); border:none; width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; cursor:pointer;">
+                            <span class="material-symbols-rounded" style="font-size:18px;">delete</span>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        let isEditingStaff = false;
+        function editStaff(id, name, commission) {
+            isEditingStaff = true;
+            document.getElementById('staffId').value = id;
+            document.getElementById('staffName').value = name;
+            document.getElementById('staffCommission').value = commission;
+            document.getElementById('btnSaveStaff').innerText = 'Atualizar Colaborador';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        async function saveStaff() {
+            const id = document.getElementById('staffId').value;
+            const name = document.getElementById('staffName').value;
+            const commission = document.getElementById('staffCommission').value;
+
+            if(!name) return showToast('Preencha o nome!', 'error');
+
+            try {
+                let res;
+                if(isEditingStaff) {
+                    res = await fetch('/api/staff/' + id, {
+                        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ name, commission_percentage: commission })
+                    });
+                } else {
+                    res = await fetch('/api/staff', {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ barbershopId: user.id, name, commission })
+                    });
+                }
+
+                if(res.ok) {
+                    showToast(isEditingStaff ? 'Atualizado!' : 'Adicionado!');
+                    isEditingStaff = false;
+                    document.getElementById('staffId').value = '';
+                    document.getElementById('staffName').value = '';
+                    document.getElementById('staffCommission').value = '';
+                    document.getElementById('btnSaveStaff').innerText = 'Salvar Colaborador';
+                    fetchData(); // Recarrega os dados e atualiza a lista
+                }
+            } catch(e) { showToast('Erro ao salvar', 'error'); }
+        }
+
+        async function removeStaff(id) {
+            if(!confirm('Remover este colaborador? Os agendamentos dele podem ficar sem profissional.')) return;
+            try {
+                const res = await fetch('/api/staff/' + id, { method: 'DELETE' });
+                if(res.ok) {
+                    showToast('Removido com sucesso!');
+                    fetchData();
+                }
+            } catch(e) { showToast('Erro', 'error'); }
+        }
+
+        function renderServiceList() {
+            const container = document.getElementById('m-service-list');
+            if(!services || services.length === 0) {
+                container.innerHTML = '<div style="text-align:center; padding: 20px; color:var(--text-muted); font-size:13px;">Nenhum serviço cadastrado.</div>';
+                return;
+            }
+            container.innerHTML = services.map(s => `
+                <div style="display:flex; align-items:center; justify-content:space-between; padding:15px 0; border-bottom:1px solid rgba(255,255,255,0.05);">
+                    <div>
+                        <div style="font-weight:800; font-size:15px;">${s.name}</div>
+                        <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">
+                            <span style="color:var(--primary); font-weight:700;">R$ ${parseFloat(s.price).toFixed(2)}</span> • ${s.duration} min
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                        <button onclick="editService('${s.id}', '${(s.name || '').replace(/'/g, "\\'")}', '${s.price}', '${s.duration}')" style="background:rgba(249, 115, 22, 0.1); color:#f97316; border:none; width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; cursor:pointer;">
+                            <span class="material-symbols-rounded" style="font-size:18px;">edit</span>
+                        </button>
+                        <button onclick="removeService('${s.id}')" style="background:rgba(239,68,68,0.1); color:var(--danger); border:none; width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; cursor:pointer;">
+                            <span class="material-symbols-rounded" style="font-size:18px;">delete</span>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        let isEditingService = false;
+        function editService(id, name, price, duration) {
+            isEditingService = true;
+            document.getElementById('svcId').value = id;
+            document.getElementById('svcName').value = name;
+            document.getElementById('svcPrice').value = price;
+            document.getElementById('svcDuration').value = duration;
+            document.getElementById('btnSaveService').innerText = 'Atualizar Serviço';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        async function saveService() {
+            const id = document.getElementById('svcId').value;
+            const name = document.getElementById('svcName').value;
+            const price = document.getElementById('svcPrice').value;
+            const duration = document.getElementById('svcDuration').value;
+
+            if(!name || !price || !duration) return showToast('Preencha todos os campos!', 'error');
+
+            try {
+                let res;
+                if(isEditingService) {
+                    res = await fetch('/api/services/' + id, {
+                        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ name, price, duration })
+                    });
+                } else {
+                    res = await fetch('/api/services', {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ barberId: user.id, name, price, duration })
+                    });
+                }
+
+                if(res.ok) {
+                    showToast(isEditingService ? 'Serviço atualizado!' : 'Serviço adicionado!');
+                    isEditingService = false;
+                    document.getElementById('svcId').value = '';
+                    document.getElementById('svcName').value = '';
+                    document.getElementById('svcPrice').value = '';
+                    document.getElementById('svcDuration').value = '';
+                    document.getElementById('btnSaveService').innerText = 'Salvar Serviço';
+                    fetchData(); // Recarrega os dados e atualiza a lista
+                }
+            } catch(e) { showToast('Erro ao salvar', 'error'); }
+        }
+
+        async function removeService(id) {
+            if(!confirm('Tem certeza que deseja excluir este serviço?')) return;
+            try {
+                const res = await fetch('/api/services/' + id, { method: 'DELETE' });
+                if(res.ok) {
+                    showToast('Serviço removido.');
+                    fetchData();
+                }
+            } catch(e) { showToast('Erro ao remover', 'error'); }
+        }
+
+        async function fetchGallery() {
+            try {
+                const res = await fetch('/api/gallery/' + user.id);
+                const data = await res.json();
+                const container = document.getElementById('m-gallery-grid');
+                if (!Array.isArray(data) || data.length === 0) {
+                    container.innerHTML = '<div style="grid-column: span 2; text-align:center; padding: 20px; color:var(--text-muted); font-size:13px;">Nenhuma foto na galeria.</div>';
+                    return; 
+                }
+                container.innerHTML = data.map(p => `
+                    <div style="position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; border: 1px solid var(--border);">
+                        <img src="${p.photo_url}" style="width: 100%; height: 100%; object-fit: cover;">
+                        <div style="position: absolute; bottom: 0; left: 0; right: 0; background: rgba(0,0,0,0.7); padding: 5px; color: white; font-size: 11px; text-align: center;">
+                            ${p.description || p.title || 'Foto'}
+                        </div>
+                        <div style="position: absolute; top: 5px; right: 5px; display: flex; flex-direction: column; gap: 5px;">
+                            <button onclick="editGallery('${p.id}', '${(p.description || p.title || '').replace(/'/g, "\\'")}')" style="background: rgba(249, 115, 22, 0.9); color: white; border:none; width:28px; height:28px; border-radius:6px; display:flex; align-items:center; justify-content:center;">
+                                <span class="material-symbols-rounded" style="font-size:16px;">edit</span>
+                            </button>
+                            <button onclick="removeGalleryPhoto('${p.id}')" style="background: rgba(239, 68, 68, 0.9); color: white; border:none; width:28px; height:28px; border-radius:6px; display:flex; align-items:center; justify-content:center;">
+                                <span class="material-symbols-rounded" style="font-size:16px;">delete</span>
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (err) { console.error(err); }
+        }
+
+        let isEditingPhoto = false;
+        function editGallery(id, description) {
+            isEditingPhoto = true;
+            document.getElementById('photoId').value = id;
+            document.getElementById('photoTitle').value = description;
+            document.getElementById('btnSavePhoto').innerText = 'Salvar Alterações';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        async function savePhoto() {
+            const id = document.getElementById('photoId').value;
+            const title = document.getElementById('photoTitle').value;
+            const photoUrl = document.getElementById('photoUrl').value;
+
+            try {
+                let res;
+                if(isEditingPhoto) {
+                    res = await fetch('/api/gallery/' + id, {
+                        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ title, description: title })
+                    });
+                } else {
+                    if (!photoUrl) return showToast('Insira uma URL ou escolha uma foto!', 'error');
+                    res = await fetch('/api/gallery', {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ barbershopId: user.id, photoUrl, title, description: title })
+                    });
+                }
+
+                if(res.ok) {
+                    showToast(isEditingPhoto ? 'Atualizado!' : 'Adicionado!');
+                    isEditingPhoto = false;
+                    document.getElementById('photoId').value = '';
+                    document.getElementById('photoUrl').value = '';
+                    document.getElementById('photoTitle').value = '';
+                    document.getElementById('btnSavePhoto').innerText = 'Salvar Imagem';
+                    fetchGallery();
+                }
+            } catch(e) { showToast('Erro', 'error'); }
+        }
+
+        function uploadFile(input) {
+            const file = input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                const base64 = e.target.result;
+                try {
+                    const res = await fetch('/api/gallery', {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ barbershopId: user.id, photoUrl: base64, title: '', description: '' })
+                    });
+                    if (res.ok) {
+                        showToast('Enviado com sucesso!');
+                        fetchGallery();
+                    }
+                } catch (err) { showToast('Erro no upload', 'error'); }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function removeGalleryPhoto(id) {
+            if(!confirm('Excluir esta foto?')) return;
+            try {
+                const res = await fetch('/api/gallery/' + id, { method: 'DELETE' });
+                if(res.ok) { showToast('Removido!'); fetchGallery(); }
+            } catch(e) { showToast('Erro', 'error'); }
+        }
+
+        async function fetchExpenses() {
+            try {
+                const res = await fetch(`/api/barber/expenses/${user.id}`);
+                const data = await res.json();
+                const container = document.getElementById('m-expenses-list');
+                
+                let totalExp = 0;
+                data.forEach(ex => totalExp += Number(ex.amount));
+                
+                // Fetch stats for the month from dashboard endpoint or calculate here.
+                // Since this is mobile, we rely on the main stats fetch to populate gross/comms first
+                // Let's assume fetchDashboardStats sets window.gross and window.comms, 
+                // but since we only have d.faturamento in renderDashboard, let's use the DOM values
+                // Wait, the DOM values are not present like desktop. 
+                // We need to calculate it from allConfirmedAppointments
+                
+                let totalBruto = 0;
+                let totalComissao = 0;
+                if (window.allConfirmedAppointments) {
+                    window.allConfirmedAppointments.forEach(a => {
+                        const price = Number(a.service_price) || 0;
+                        totalBruto += price;
+                        const st = staff.find(s => s.name === a.staff_name);
+                        if (st) {
+                            totalComissao += (price * (st.commission_percentage || 0)) / 100;
+                        }
+                    });
+                }
+
+                const net = totalBruto - totalComissao - totalExp;
+                
+                document.getElementById('totalGross').innerText = `R$ ${totalBruto.toFixed(2)}`;
+                document.getElementById('totalCommissions').innerText = `R$ ${totalComissao.toFixed(2)}`;
+                document.getElementById('netProfit').innerText = `R$ ${net.toFixed(2)}`;
+                
+                if (data.length === 0) {
+                    container.innerHTML = '<div style="text-align:center; padding: 20px; color:var(--text-muted); font-size:13px;">Nenhuma despesa lançada.</div>';
+                    return;
+                }
+
+                container.innerHTML = data.map(ex => `
+                    <div style="display:flex; align-items:center; justify-content:space-between; padding:15px 0; border-bottom:1px solid rgba(255,255,255,0.05);">
+                        <div>
+                            <div style="font-weight:800; font-size:14px;">${ex.description}</div>
+                            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${ex.date.split('-').reverse().join('/')}</div>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:12px;">
+                            <div style="color:var(--danger); font-weight:800;">R$ ${Number(ex.amount).toFixed(2)}</div>
+                            <button onclick="removeExpense('${ex.id}')" style="background:rgba(239,68,68,0.1); color:var(--danger); border:none; width:32px; height:32px; border-radius:8px; display:flex; align-items:center; justify-content:center; cursor:pointer;">
+                                <span class="material-symbols-rounded" style="font-size:16px;">delete</span>
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (err) { console.error('Erro despesas:', err); }
+        }
+
+        async function addExpense() {
+            const description = document.getElementById('expDesc').value;
+            const amount = document.getElementById('expAmount').value;
+            const date = document.getElementById('expDate').value || new Date().toISOString().split('T')[0];
+            
+            if (!description || !amount) return showToast('Preencha os dados!', 'error');
+
+            try {
+                const res = await fetch('/api/barber/expenses', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ barberId: user.id, description, amount, date })
+                });
+                if (res.ok) {
+                    showToast('Despesa lançada! 💸');
+                    document.getElementById('expDesc').value = '';
+                    document.getElementById('expAmount').value = '';
+                    fetchExpenses();
+                }
+            } catch (err) { showToast('Erro', 'error'); }
+        }
+
+        async function removeExpense(id) {
+            if(!confirm('Remover esta despesa?')) return;
+            try {
+                const res = await fetch(`/api/barber/expenses/${id}`, { method: 'DELETE' });
+                if (res.ok) { showToast('Removida.'); fetchExpenses(); }
+            } catch (err) { showToast('Erro', 'error'); }
+        }
+
+        function stripEmojis(text) {
+            if (!text) return "";
+            return text.replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F900}-\u{1F9FF}\u{1F018}-\u{1F270}\u{1F300}-\u{1F5FF}\u{1F900}-\u{1F9FF}\u{1F600}-\u{1F64F}\u{1F680}-\u{1F6FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '');
+        }
+
+        function exportFinancialPDF() {
+            const { jsPDF } = window.jspdf;
+            if(!jsPDF) return showToast('Erro ao carregar gerador de PDF.', 'error');
+            const doc = new jsPDF();
+            const appts = window.allConfirmedAppointments || [];
+            if (appts.length === 0) return showToast('Sem agendamentos!', 'error');
+
+            showToast('Gerando PDF...', 'info');
+
+            const primaryColor = [167, 139, 250]; 
+            const accentColor = [15, 23, 42]; 
+            
+            doc.setFillColor(accentColor[0], accentColor[1], accentColor[2]);
+            doc.rect(0, 0, 210, 40, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(22);
+            doc.setFont("helvetica", "bold");
+            doc.text("Relatorio Financeiro AgendaFio", 15, 20);
+            
+            doc.setFontSize(10);
+            doc.setFont("helvetica", "normal");
+            const cleanShopName = stripEmojis(user.barbershop_name);
+            doc.text(`${cleanShopName} | ${user.email}`, 15, 30);
+            doc.text(`Emitido em: ${new Date().toLocaleDateString('pt-BR')}`, 140, 30);
+
+            let totalBruto = 0;
+            let totalComissao = 0;
+            const staffTotals = {};
+            const serviceCounts = {};
+
+            appts.forEach(a => {
+                const price = Number(a.service_price) || 0;
+                totalBruto += price;
+                const st = staff.find(s => s.name === a.staff_name);
+                if (st) {
+                    const com = (price * (st.commission_percentage || 0)) / 100;
+                    totalComissao += com;
+                    const cleanStaffName = stripEmojis(st.name);
+                    staffTotals[cleanStaffName] = (staffTotals[cleanStaffName] || 0) + com;
+                }
+                const cleanServiceName = stripEmojis(a.service_name || 'Servico');
+                serviceCounts[cleanServiceName] = (serviceCounts[cleanServiceName] || 0) + 1;
+            });
+
+            doc.setTextColor(0, 0, 0);
+            doc.setFontSize(14);
+            doc.text("Resumo de Performance", 15, 55);
+
+            doc.autoTable({
+                startY: 60, theme: 'grid',
+                head: [['Metrica', 'Valor']],
+                body: [
+                    ['Faturamento Bruto', `R$ ${totalBruto.toFixed(2)}`],
+                    ['Comissoes da Equipe', `R$ ${totalComissao.toFixed(2)}`],
+                    ['Ticket Medio', `R$ ${(totalBruto / appts.length).toFixed(2)}`],
+                    ['Atendimentos', appts.length.toString()],
+                ],
+                headStyles: { fillColor: primaryColor },
+            });
+
+            let nextY = doc.lastAutoTable.finalY + 20;
+            doc.text("Servicos (Mais Feitos)", 15, nextY);
+            const rankingBody = Object.entries(serviceCounts).sort((a, b) => b[1] - a[1]).map(([name, count]) => {
+                const originalAppt = appts.find(ap => stripEmojis(ap.service_name) === name);
+                const price = originalAppt ? (Number(originalAppt.service_price) || 0) : 0;
+                return [name, count, `R$ ${(count * price).toFixed(2)}`];
+            });
+
+            doc.autoTable({
+                startY: nextY + 5, theme: 'striped',
+                head: [['Servico', 'Qtd', 'Total']],
+                body: rankingBody,
+                headStyles: { fillColor: [59, 130, 246] },
+            });
+
+            nextY = doc.lastAutoTable.finalY + 20;
+            if(Object.keys(staffTotals).length > 0) {
+                doc.text("Comissoes por Profissional", 15, nextY);
+                const staffBody = Object.entries(staffTotals).map(([name, total]) => [name, `R$ ${total.toFixed(2)}`]);
+                doc.autoTable({
+                    startY: nextY + 5, theme: 'striped',
+                    head: [['Barbeiro', 'A Pagar']],
+                    body: staffBody,
+                    headStyles: { fillColor: [16, 185, 129] },
+                });
+            }
+
+            const safeFileName = user.barbershop_name.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+            doc.save(`Relatorio_${safeFileName}_${new Date().toLocaleDateString('pt-BR').replace(/\//g, '-')}.pdf`);
+            showToast('PDF baixado!');
+        }
+
+        async function fetchWorkingHours() {
+            try {
+                const res = await fetch(`/api/barber/client-notes/${user.id}/CONFIG_HORARIOS`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.notes) {
+                        const config = JSON.parse(data.notes);
+                        if (config.open) document.getElementById('whOpenTime').value = config.open;
+                        if (config.close) document.getElementById('whCloseTime').value = config.close;
+                        if (config.lunch_start) document.getElementById('whLunchStart').value = config.lunch_start;
+                        if (config.lunch_end) document.getElementById('whLunchEnd').value = config.lunch_end;
+                    }
+                }
+            } catch (err) { console.error('Erro ao buscar horários:', err); }
+        }
+
+        function toggleWorkingHoursEdit() {
+            const group = document.getElementById('whFieldsGroup');
+            const btnEdit = document.getElementById('btnEditWH');
+            const btnSave = document.getElementById('btnSaveWH');
+            const inputs = group.querySelectorAll('input');
+            const isEditing = btnSave.style.display === 'flex';
+
+            if (!isEditing) {
+                group.style.opacity = '1';
+                group.style.pointerEvents = 'all';
+                inputs.forEach(i => i.disabled = false);
+                btnEdit.innerHTML = '<span class="material-symbols-rounded" style="font-size: 18px;">close</span> Cancelar';
+                btnEdit.style.flex = '1';
+                btnSave.style.display = 'flex';
+            } else {
+                group.style.opacity = '0.6';
+                group.style.pointerEvents = 'none';
+                inputs.forEach(i => i.disabled = true);
+                btnEdit.innerHTML = '<span class="material-symbols-rounded" style="font-size: 18px;">edit</span> Editar';
+                btnEdit.style.flex = '';
+                btnSave.style.display = 'none';
+                fetchWorkingHours(); 
+            }
+        }
+
+        async function saveWorkingHours(e) {
+            const btn = e.currentTarget;
+            const originalText = btn.innerHTML;
+            btn.innerHTML = 'Salvando...';
+            btn.disabled = true;
+
+            const open = document.getElementById('whOpenTime').value;
+            const close = document.getElementById('whCloseTime').value;
+            const lunch_start = document.getElementById('whLunchStart').value;
+            const lunch_end = document.getElementById('whLunchEnd').value;
+
+            try {
+                const configStr = JSON.stringify({ open, close, lunch_start, lunch_end });
+                const res = await fetch('/api/barber/client-notes', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ barberId: user.id, phone: 'CONFIG_HORARIOS', notes: configStr })
+                });
+                if (res.ok) {
+                    showToast('Horários atualizados! 🕒');
+                    toggleWorkingHoursEdit();
+                } else throw new Error();
+            } catch (err) {
+                showToast('Erro ao salvar horários.', 'error');
+            } finally {
+                setTimeout(() => { btn.innerHTML = originalText; btn.disabled = false; }, 1000);
+            }
+        }
+
+        function tab(t) {
+            document.querySelectorAll('.tab-content, .nav-btn, .menu-item').forEach(x => x.classList.remove('active'));
+            document.getElementById('t-' + t).classList.add('active');
+            const btn = document.getElementById('btn-' + t); if(btn) btn.classList.add('active');
+            toggleMenu(true);
+            window.scrollTo({top:0, behavior:'smooth'});
+        }
+
+        async function saveVisualSettings() {
+            const color = document.getElementById('primaryColor').value;
+            const fileInput = document.getElementById('logoFileInput');
+            const file = fileInput.files[0];
+
+            let logoBase64 = null;
+            if (file) {
+                logoBase64 = await new Promise((resolve) => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => resolve(e.target.result);
+                    reader.readAsDataURL(file);
+                });
+            }
+
+            try {
+                const body = { userId: user.id, primaryColor: color };
+                if (logoBase64) body.logoUrl = logoBase64;
+
+                const res = await fetch('/api/barber/settings', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+
+                if (res.ok) {
+                    showToast('Identidade visual salva! ✅');
+                    
+                    // Atualiza o estado local
+                    user.primary_color = color;
+                    if (logoBase64) user.logo_url = logoBase64;
+                    
+                    // Salva no localStorage (ambas as chaves possíveis para garantir)
+                    const userStr = JSON.stringify(user);
+                    if (localStorage.getItem('barber_user')) localStorage.setItem('barber_user', userStr);
+                    if (localStorage.getItem('user')) localStorage.setItem('user', userStr);
+                    
+                    // Atualiza a UI imediatamente
+                    updateUIBase();
+                } else showToast('Erro ao salvar.', 'error');
+            } catch (e) { showToast('Erro de conexão.', 'error'); }
+        }
+
+        function saveLoyaltyGoal() {
+            const goal = document.getElementById('loyaltyGoal').value;
+            localStorage.setItem('loyalty_goal_' + user.id, goal);
+            showToast('Meta de fidelidade salva!');
+        }
+
+        async function searchCepProfile(cep) {
+            cep = cep.replace(/\D/g, '');
+            if (cep.length !== 8) return;
+            try {
+                const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+                const data = await res.json();
+                if (!data.erro) {
+                    document.getElementById('profileAddress').value = data.logradouro + (data.bairro ? ' - ' + data.bairro : '');
+                    document.getElementById('profileCity').value = data.localidade;
+                    document.getElementById('profileState').value = data.uf;
+                    document.getElementById('profileAddressNumber').focus();
+                }
+            } catch (err) { console.error('Erro CEP', err); }
+        }
+
+        async function saveProfileSettings() {
+            const phone = document.getElementById('profilePhone').value;
+            const cep = document.getElementById('profileCep').value;
+            const address = document.getElementById('profileAddress').value;
+            const address_number = document.getElementById('profileAddressNumber').value;
+            const city = document.getElementById('profileCity').value;
+            const state = document.getElementById('profileState').value;
+            const cpf = document.getElementById('profileCpf').value;
+            const complement = document.getElementById('profileComplement').value;
+
+            try {
+                const res = await fetch('/api/barber/profile', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId: user.id, phone, cep, address, address_number, complement, city, state, cpf })
+                });
+                if (res.ok) {
+                    user.phone = phone; user.cep = cep; user.address = address; 
+                    user.address_number = address_number; user.complement = complement; user.city = city; user.state = state; user.cpf = cpf;
+                    localStorage.setItem('user', JSON.stringify(user));
+                    showToast('Perfil atualizado!');
+                } else showToast('Erro ao atualizar.', 'error');
+            } catch (err) { showToast('Erro de conexão.', 'error'); }
+        }
+
+        function previewLogo(input) {
+            const file = input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                document.getElementById('logoPreview').src = e.target.result;
+                document.getElementById('logoPreviewBox').style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function updateBrandColor(color) {
+            document.documentElement.style.setProperty('--primary', color);
+        }
+
+        function toggleMenu(forceClose = false) {
+            const d = document.getElementById('drawer');
+            d.style.display = forceClose ? 'none' : (d.style.display === 'flex' ? 'none' : 'flex');
+        }
+
+        function unlockAudio() {
+            document.getElementById('audioUnlock').style.display = 'none';
+            PUSH_SOUND.play().then(() => { PUSH_SOUND.pause(); }).catch(() => {});
+        }
+
+        function openAddModal() { 
+            document.getElementById('modal-add').style.display = 'flex'; 
+            document.getElementById('add-date').value = new Date().toISOString().split('T')[0]; 
+            document.getElementById('add-name').value = '';
+            document.getElementById('add-phone').value = '';
+            document.getElementById('add-time').value = '';
+            document.getElementById('add-is-mensalista').checked = false;
+        }
+        function closeModals() { document.querySelectorAll('.modal-overlay').forEach(m => m.style.display = 'none'); }
+
+        async function saveAppointment() {
+            const n = document.getElementById('add-name').value;
+            const p = document.getElementById('add-phone').value;
+            const sId = document.getElementById('add-service').value;
+            const stId = document.getElementById('add-staff').value;
+            const d = document.getElementById('add-date').value;
+            const h = document.getElementById('add-time').value;
+            const isMensalista = document.getElementById('add-is-mensalista').checked;
+
+            if(!n || !d || !h) return showToast("Preencha tudo!", "error");
+            
+            const btn = document.getElementById('btnSaveAppt');
+            const originalText = btn.innerText;
+            btn.disabled = true;
+            btn.innerText = 'Salvando...';
+
+            const s = services.find(x=>x.id==sId);
+            const st = staff.find(x=>x.id==stId);
+
+            const baseAppt = {
+                barberId: user.id, 
+                customerName: n, 
+                customerPhone: p || '00000000000',
+                serviceId: sId, 
+                serviceName: s ? s.name : 'Serviço', 
+                servicePrice: s ? s.price : 0, 
+                staffId: stId, 
+                staffName: st ? st.name : 'Qualquer Profissional', 
+                date: d, 
+                time: h, 
+                status: 'confirmed'
+            };
+
+            try {
+                if (isMensalista) {
+                    const promises = [];
+                    for (let i = 0; i < 4; i++) {
+                        const nextDate = new Date(d + 'T12:00:00');
+                        nextDate.setDate(nextDate.getDate() + (i * 7));
+                        const dateStr = nextDate.toISOString().split('T')[0];
+                        promises.push(fetch('/api/appointments', {
+                            method: 'POST', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ ...baseAppt, date: dateStr })
+                        }));
+                    }
+                    await Promise.all(promises);
+                    showToast("Mensalista salvo! 📅");
+                } else {
+                    const res = await fetch('/api/appointments', {
+                        method:'POST', headers:{'Content-Type':'application/json'},
+                        body: JSON.stringify(baseAppt)
+                    });
+                    if(res.ok) showToast("Agendado! ✅");
+                }
+                closeModals(); 
+                fetchData(); 
+            } catch(e) { 
+                showToast("Erro ao salvar!", "error"); 
+            } finally {
+                btn.disabled = false;
+                btn.innerText = originalText;
+            }
+        }
+
+        function showToast(msg, type='success') {
+            const t = document.getElementById('toast');
+            document.getElementById('toast-msg').innerText = msg;
+            document.getElementById('toast-icon').innerText = type==='success' ? 'check_circle' : 'error';
+            t.style.borderColor = type==='success' ? 'var(--primary)' : 'var(--danger)';
+            t.style.display = 'flex';
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => { t.style.display = 'none'; }, 3000);
+        }
+
+        function copyLink() {
+            const url = document.getElementById('m-booking-url').innerText;
+            const msg = `✂️ *${user.barbershop_name || 'Minha barbearia'}*\ncom *${user.name || 'seu barbeiro'}*\n👉 Link de agendamento:\n${url}`;
+            navigator.clipboard.writeText(msg).then(() => { showToast("Copiado!"); window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`); });
+        }
+
+
+        let deleteSkipBlacklist = false;
+        function openDeleteAccount(skipBlacklist) {
+            deleteSkipBlacklist = !!skipBlacklist;
+            document.getElementById('deleteAccountPassword').value = '';
+            const err = document.getElementById('deleteAccountError'); err.style.display = 'none'; err.innerText = '';
+            const btn = document.getElementById('deleteAccountBtn'); btn.disabled = false; btn.innerText = 'Excluir minha conta';
+            document.getElementById('deleteAccountModal').style.display = 'flex';
+            setTimeout(() => document.getElementById('deleteAccountPassword').focus(), 100);
+        }
+        function closeDeleteAccount() { document.getElementById('deleteAccountModal').style.display = 'none'; }
+        async function confirmDeleteAccount() {
+            const btn = document.getElementById('deleteAccountBtn');
+            const err = document.getElementById('deleteAccountError');
+            const password = document.getElementById('deleteAccountPassword').value;
+            if (!password) { err.innerText = 'Digite a senha da sua conta para confirmar.'; err.style.display = 'block'; return; }
+            btn.disabled = true; btn.innerText = 'Excluindo...'; err.style.display = 'none';
+            try {
+                const tk = localStorage.getItem('token');
+                const res = await fetch('/api/auth/me', { method: 'DELETE',
+                    headers: { 'Content-Type': 'application/json', ...(tk ? { Authorization: 'Bearer ' + tk } : {}) },
+                    body: JSON.stringify({ userId: user.id, skipBlacklist: deleteSkipBlacklist, password }) });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.success) {
+                    btn.innerText = 'Conta excluída.';
+                    if (window.AgendaFioNative) AgendaFioNative.clearSession();
+                    localStorage.clear();
+                    setTimeout(() => { window.location.href = '/login.html'; }, 1200);
+                } else {
+                    btn.disabled = false; btn.innerText = 'Excluir minha conta';
+                    err.innerText = data.error || 'Problema ao excluir a conta. Tente de novo.';
+                    err.style.display = 'block';
+                }
+            } catch (e) {
+                btn.disabled = false; btn.innerText = 'Excluir minha conta';
+                err.innerText = 'Erro de conexão. Tente de novo.'; err.style.display = 'block';
+            }
+        }
+
+        function logout() { if (window.AgendaFioNative) AgendaFioNative.clearSession(); localStorage.clear(); window.location.href='/login.html'; }
+
+        // Atualização periódica
+        
+        let knownPending = null;
+        async function setupRealtime() {
+            // Mesmo princípio do Realtime (Supabase) do original: conexão
+            // permanente de espera — o servidor responde NA HORA que um
+            // cliente agendar, sem consultar de tempos em tempos.
+            const check = async () => {
+                await fetchData();
+                const pending = appointments.filter(a => a.status === 'pending');
+                // Pendente já existente ao abrir o app TAMBÉM abre a janela
+                // flutuante (antes só abria para agendamento que chegasse
+                // com o app aberto — o som tocava sem janela para resolver).
+                if (pending.length && !document.getElementById('notif-overlay')) {
+                    if (window.AgendaFioNative && AgendaFioNative.checkNow) AgendaFioNative.checkNow();
+                    showNewAppointmentNotification(pending[0]);
+                } else if (!pending.length && document.getElementById('notif-overlay')) {
+                    closeRemoteNotification(currentNotifiedId);
+                }
+                knownPending = new Set(pending.map(a => a.id));
+            };
+            await check();
+            while (true) {
+                try {
+                    const tk = localStorage.getItem('token');
+                    if (!tk) { await new Promise(r => setTimeout(r, 5000)); continue; }
+                    const known = knownPending ? [...knownPending].join(',') : '';
+                    const res = await fetch('/api/barber/wait-appointments?known=' + encodeURIComponent(known),
+                        { headers: { Authorization: 'Bearer ' + tk } });
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    const data = await res.json();
+                    if (data.changed) await check();
+                } catch (e) {
+                    await new Promise(r => setTimeout(r, 2000));
+                }
+            }
+        }
+
+        let currentNotifiedId = null;
+        function showNewAppointmentNotification(appt) {
+            currentNotifiedId = appt.id;
+            if (!IS_APP) { PUSH_SOUND.currentTime = 0; PUSH_SOUND.play().catch(() => {}); }
+            if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+
+            const overlay = document.createElement('div');
+            overlay.id = 'notif-overlay';
+            overlay.className = 'fullscreen-overlay';
+            overlay.style.background = 'rgba(3, 7, 18, 0.95)';
+            overlay.style.zIndex = '300000';
+            
+            overlay.innerHTML = `
+                <div class="card" style="width: 90%; max-width: 380px; text-align: center; padding: 40px 25px; border: 1px solid var(--primary); box-shadow: 0 0 50px var(--primary-glow);">
+                    <div style="width: 80px; height: 80px; background: rgba(59, 130, 246, 0.1); border-radius: 25px; display: flex; align-items: center; justify-content: center; margin: 0 auto 25px;">
+                        <span class="material-symbols-rounded" style="font-size: 40px; color: var(--primary); animation: pulse 1.5s infinite;">event_upcoming</span>
+                    </div>
+                    <h2 style="font-size: 24px; font-weight: 800; margin-bottom: 10px;">Novo Agendamento! 🚀</h2>
+                    <div style="background: rgba(255,255,255,0.03); border-radius: 20px; padding: 20px; margin-bottom: 30px; border: 1px solid var(--border);">
+                        <p style="font-size: 18px; font-weight: 700;">${appt.customer_name}</p>
+                        <p style="font-size: 14px; color: var(--primary); font-weight: 800; margin: 5px 0 15px;">${appt.service_name || 'Serviço'}</p>
+                        <div style="height: 1px; background: var(--border); margin-bottom: 15px;"></div>
+                        <p style="font-size: 16px; color: var(--text-muted);">📅 ${appt.date.split('-').reverse().join('/')} às <span style="color: white; font-weight: 800;">${appt.time}</span></p>
+                    </div>
+                    <div style="display: flex; gap: 12px;">
+                        <button class="btn-primary" style="background: var(--danger); flex: 1;" onclick="handleBookingAction('${appt.id}', '${appt.customer_name}', '${appt.customer_phone}', '${appt.time}', 'recusar')">Recusar</button>
+                        <button class="btn-primary" style="flex: 1;" onclick="handleBookingAction('${appt.id}', '${appt.customer_name}', '${appt.customer_phone}', '${appt.time}', 'aceitar')">Aceitar</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(overlay);
+        }
+
+        async function handleBookingAction(id, name, phone, time, action) {
+            const overlay = document.getElementById('notif-overlay');
+            if (overlay) overlay.remove();
+            PUSH_SOUND.pause();
+            PUSH_SOUND.currentTime = 0;
+            // Para o som em looping do aplicativo NA HORA ao aceitar/recusar.
+            if (window.AgendaFioNative && AgendaFioNative.resolved) AgendaFioNative.resolved(id);
+
+            try {
+                if (action === 'recusar') {
+                    await fetch('/api/appointments/' + id, { method: 'DELETE' });
+                    showToast('Agendamento recusado.', 'error');
+                } else {
+                    const res = await fetch('/api/appointments/' + id + '/status', {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ status: 'confirmed' })
+                    });
+                    if (!res.ok) throw new Error();
+                    showToast('Agendamento confirmado! ✅');
+                }
+
+                // WhatsApp Feedback
+                let msg = "";
+                if (action === 'aceitar') {
+                    msg = `Olá ${name}! Seu agendamento na ${user.barbershop_name} para as ${time} foi confirmado! Te esperamos lá!`;
+                } else {
+                    msg = `Olá ${name}! Aqui é da ${user.barbershop_name}. Infelizmente não conseguiremos te atender no horário das ${time}. Pedimos desculpas!`;
+                }
+                if (window.AgendaFioNative && AgendaFioNative.checkNow) AgendaFioNative.checkNow();
+                window.open('https://wa.me/55' + phone.replace(/\D/g, '') + '?text=' + encodeURIComponent(msg), '_blank');
+                fetchData();
+            } catch (err) {
+                showToast('Erro ao processar ação.', 'error');
+            }
+        }
+
+        function closeRemoteNotification(id) {
+            if (currentNotifiedId === id) {
+                const overlay = document.getElementById('notif-overlay');
+                if (overlay) overlay.remove();
+                PUSH_SOUND.pause();
+                PUSH_SOUND.currentTime = 0;
+                currentNotifiedId = null;
+            }
+        }
+
+        function customConfirm(msg, onConfirm) {
+            document.getElementById('confirm-msg').innerText = msg;
+            document.getElementById('modal-confirm').style.display = 'flex';
+            document.getElementById('confirm-yes').onclick = () => {
+                closeConfirmModal();
+                onConfirm();
+            };
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('modal-confirm').style.display = 'none';
+        }
+
+        async function cancelAppointment(id, name, phone, time) {
+            customConfirm(`Deseja realmente cancelar o agendamento de ${name} às ${time}?`, async () => {
+                try {
+                    const res = await fetch(`/api/appointments/${id}`, { method: 'DELETE' });
+                    if (res.ok) {
+                        showToast('Agendamento cancelado!', 'success');
+                        
+                        const cleanPhone = phone.replace(/\D/g, '');
+                        const messageText = `Olá ${name}! Aqui é da ${user.barbershop_name}. Tivemos um imprevisto urgente e infelizmente não conseguiremos te atender hoje às ${time}. Peço desculpas pelo transtorno!`;
+                        window.open(`https://wa.me/55${cleanPhone}?text=${encodeURIComponent(messageText)}`, '_blank');
+                        fetchData();
+                    }
+                } catch (err) { 
+                    showToast('Erro ao cancelar agendamento.', 'error'); 
+                }
+            });
+        }
+        
+        init();
+    </script>
+    <script src="/tutorialcelular.js"></script>
+<script src="/error-log.js"></script>
+<script>
+// Mostra a versão instalada do aplicativo no rodapé (para conferir atualização).
+(function () {
+  try {
+    var isApp = /AgendaFioAndroid/.test(navigator.userAgent) || !!window.AgendaFioNative;
+    if (!isApp) return;
+    var el = document.createElement('div');
+    el.style.cssText = 'position:fixed;left:0;right:0;bottom:2px;text-align:center;font-size:11px;opacity:.55;pointer-events:none;z-index:9999;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.8)';
+    if (window.AgendaFioNative && AgendaFioNative.getVersionCode) {
+      el.textContent = 'AgendaFio versão ' + AgendaFioNative.getVersionName() + ' (código ' + AgendaFioNative.getVersionCode() + ')';
+    } else {
+      el.textContent = 'AgendaFio • versão antiga — feche o app pelos recentes e abra de novo para atualizar';
+    }
+    document.body.appendChild(el);
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>

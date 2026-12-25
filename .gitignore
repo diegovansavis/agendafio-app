@@ -1,0 +1,8 @@
+.secrets.json
+.env
+*.keystore
+.keystore-pass
+*.apk
+*.idsig
+build/
+node_modules/

@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agendar Horário - AgendaFio</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=swap"
+    rel="stylesheet">
+  
+  <style>
+    :root {
+      --bg: #0b0f1a;
+      --surface: #131926;
+      --card-bg: rgba(30, 41, 59, 0.7);
+      --primary: #3b82f6;
+      --primary-glow: rgba(59, 130, 246, 0.4);
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --border: rgba(255, 255, 255, 0.1);
+      --success: #10b981;
+      --danger: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Outfit', sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+      line-height: 1.6;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 500px;
+      margin-top: 40px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 40px;
+    }
+
+    .logo {
+      font-size: 36px;
+      font-weight: 800;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .logo img {
+      width: 44px;
+      height: 44px;
+      object-fit: contain;
+      border-radius: 8px;
+    }
+    .logo-agenda {
+      background: linear-gradient(to right, #60a5fa, #818cf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .logo-fio {
+      background: linear-gradient(to right, #818cf8, #f472b6);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .shop-name {
+      font-size: 24px;
+      font-weight: 700;
+      margin-top: 10px;
+    }
+
+    /* Step Indicator */
+    .steps {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 30px;
+      position: relative;
+    }
+
+    .steps::before {
+      content: '';
+      position: absolute;
+      top: 15px;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: var(--border);
+      z-index: 1;
+    }
+
+    .step-dot {
+      width: 32px;
+      height: 32px;
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 700;
+      z-index: 2;
+      transition: all 0.3s ease;
+      position: relative;
+    }
+
+    .step-dot.active {
+      border-color: var(--primary);
+      color: var(--primary);
+      box-shadow: 0 0 10px var(--primary-glow);
+    }
+
+    .step-dot.done {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: white;
+    }
+
+    /* Cards/Panels */
+    .panel {
+      background: var(--card-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 30px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+      display: none;
+      animation: slideUp 0.4s ease-out;
+    }
+
+    .panel.active {
+      display: block;
+    }
+
+    @keyframes slideUp {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    h3 {
+      font-size: 20px;
+      margin-bottom: 20px;
+      font-weight: 700;
+    }
+
+    /* Service List */
+    .service-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      margin-bottom: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .service-item:hover {
+      background: rgba(59, 130, 246, 0.1);
+      border-color: var(--primary);
+    }
+
+    .service-item.selected {
+      background: var(--primary);
+      color: white;
+      border-color: var(--primary);
+    }
+
+    .service-info h4 {
+      font-size: 16px;
+      margin-bottom: 4px;
+    }
+
+    .service-info span {
+      font-size: 13px;
+      opacity: 0.7;
+    }
+
+    .service-price {
+      font-weight: 700;
+    }
+
+    /* Calendar */
+    .calendar {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 5px;
+      margin-bottom: 20px;
+    }
+
+    .cal-day-name {
+      font-size: 12px;
+      color: var(--text-muted);
+      text-align: center;
+      margin-bottom: 8px;
+    }
+
+    .cal-day {
+      aspect-ratio: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.03);
+      font-size: 14px;
+    }
+
+    .cal-day:hover:not(.disabled) {
+      background: rgba(59, 130, 246, 0.2);
+    }
+
+    .cal-day.selected {
+      background: var(--primary);
+      color: white;
+      font-weight: 700;
+    }
+
+    .cal-day.disabled {
+      opacity: 0.2;
+      cursor: default;
+    }
+
+    .cal-day.today {
+      border: 1px solid var(--primary);
+    }
+
+    /* Time Slots */
+    .time-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .time-slot {
+      padding: 12px;
+      text-align: center;
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: var(--success);
+      border-radius: 12px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+
+    .time-slot:hover:not(.occupied) { border-color: var(--success); background: rgba(16, 185, 129, 0.2); }
+    .time-slot.selected { background: var(--success); color: white; border-color: var(--success); }
+
+    .time-slot.occupied {
+      background: rgba(239, 68, 68, 0.1);
+      border-color: rgba(239, 68, 68, 0.3);
+      color: var(--danger);
+      cursor: not-allowed;
+      opacity: 0.8;
+    }
+
+    /* Form */
+    .form-group {
+      margin-bottom: 20px;
+    }
+
+    .form-group label {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .input-control {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.2);
+      border: 1px solid var(--border);
+      color: white;
+      padding: 14px 18px;
+      border-radius: 14px;
+      font-family: inherit;
+      font-size: 16px;
+    }
+
+    .input-control:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    /* Buttons */
+    .btn {
+      width: 100%;
+      padding: 16px;
+      border: none;
+      border-radius: 16px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      transition: all 0.3s;
+      margin-top: 10px;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+      box-shadow: 0 4px 15px var(--primary-glow);
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px var(--primary-glow);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-secondary {
+      background: transparent;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+    }
+
+    /* Success State */
+    .success-card {
+      text-align: center;
+    }
+
+    .success-icon {
+      width: 80px;
+      height: 80px;
+      background: var(--success);
+      color: white;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 20px;
+      font-size: 48px;
+    }
+
+    /* Loading Overlay */
+    #loadingOverlay {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 4px solid var(--border);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin-bottom: 20px;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    @media (max-width: 480px) {
+      .panel {
+        padding: 20px;
+      }
+    }
+
+    /* CUSTOM MODAL & TOAST */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7); backdrop-filter: blur(5px);
+      display: none; align-items: center; justify-content: center; z-index: 10000; animation: fadeIn 0.3s ease;
+    }
+    .custom-modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 24px;
+      padding: 30px; width: 90%; max-width: 400px; text-align: center;
+      box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5); transform: scale(0.9); animation: modalIn 0.3s forwards cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes modalIn { to { transform: scale(1); } }
+    .modal-title { font-size: 20px; font-weight: 700; margin-bottom: 15px; }
+    .modal-desc { color: var(--text-muted); font-size: 14px; margin-bottom: 25px; line-height: 1.5; }
+    .modal-buttons { display: flex; gap: 10px; }
+    .modal-buttons button { flex: 1; padding: 12px; border-radius: 12px; font-weight: 700; cursor: pointer; border: none; transition: 0.2s; }
+    .btn-modal-confirm { background: var(--primary); color: white; }
+    .btn-modal-cancel { background: rgba(255,255,255,0.05); color: var(--text-muted); border: 1px solid var(--border) !important; }
+
+    .toast {
+      position: fixed; bottom: 30px; left: 50%; transform: translate(-50%, 120%); background: var(--surface);
+      border: 1px solid var(--border); border-left: 4px solid var(--primary);
+      padding: 16px 24px; border-radius: 16px; display: flex; align-items: center; gap: 12px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5); z-index: 10001; min-width: 300px; transition: 0.5s cubic-bezier(0.17, 0.67, 0.83, 0.67);
+    }
+    .toast.active { transform: translate(-50%, 0); }
+    .toast-icon { color: var(--primary); font-size: 24px; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  </style>
+</head>
+
+<body>
+
+  <div id="loadingOverlay">
+    <div class="spinner"></div>
+    <p>Carregando barbearia...</p>
+  </div>
+
+  <div class="container">
+    <header>
+      <div class="logo"><img src="/icon-512.png" alt="AgendaFio Logo"><span class="logo-agenda">Agenda</span> <span class="logo-fio">Fio</span></div>
+      <div class="shop-name-container" style="display: flex; align-items: center; justify-content: center; gap: 15px; margin-top: 15px;">
+        <img id="shopLogo" style="display: none; width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 3px solid var(--primary); box-shadow: 0 4px 10px rgba(0,0,0,0.3);">
+        <div class="shop-name" id="shopName" style="margin-top: 0; font-size: 28px;">Nome da Barbearia</div>
+      </div>
+    </header>
+
+    <div class="steps">
+      <div class="step-dot active" id="dot-1">1</div>
+      <div class="step-dot" id="dot-2">2</div>
+      <div class="step-dot" id="dot-3">3</div>
+      <div class="step-dot" id="dot-4">4</div>
+    </div>
+
+    <!-- STEP 1: SERVIÇOS -->
+    <div class="panel active" id="panel-1">
+      <h3>Escolha o serviço</h3>
+      <div id="servicesList">
+        <!-- Rendered by JS -->
+      </div>
+      <button class="btn btn-primary" id="btnNext1" disabled onclick="nextStep(2)">Continuar <span
+          class="material-symbols-rounded">arrow_forward</span></button>
+    </div>
+
+    <!-- STEP 2: ESCOLHA DO BARBEIRO (STAFF) -->
+    <div class="panel" id="panel-2">
+      <h3>Com quem deseja agendar?</h3>
+      <div id="staffList" style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+        <!-- Rendered by JS -->
+      </div>
+      <div style="display: flex; gap: 10px; margin-top: 30px;">
+        <button class="btn btn-secondary" onclick="prevStep(1)">Voltar</button>
+        <button class="btn btn-primary" id="btnNext2" disabled onclick="nextStep(3)">Continuar</button>
+      </div>
+    </div>
+
+    <!-- STEP 3: DATA E HORA -->
+    <div class="panel" id="panel-3">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h3 style="margin:0">Escolha o horário</h3>
+
+        <span id="currentMonthName" style="font-size: 14px; font-weight: 600; color: var(--primary);">Abril</span>
+      </div>
+
+      <div class="calendar" id="calendar">
+        <!-- Rendered by JS -->
+      </div>
+
+      <div class="time-grid" id="timeGrid" style="margin-bottom: 20px;">
+        <!-- Rendered by JS -->
+      </div>
+
+      <!-- Legenda de Cores -->
+      <div style="display: flex; justify-content: center; gap: 20px; font-size: 13px; color: var(--text-muted); margin-bottom: 20px; background: rgba(255,255,255,0.03); padding: 10px; border-radius: 50px; border: 1px solid var(--border);">
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <div style="width: 10px; height: 10px; border-radius: 50%; background: var(--success); box-shadow: 0 0 5px var(--success);"></div>
+          <span>Disponível</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <div style="width: 10px; height: 10px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 5px var(--danger);"></div>
+          <span>Ocupado</span>
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 10px; margin-top: 30px;">
+        <button class="btn btn-secondary" onclick="prevStep(2)">Voltar</button>
+        <button class="btn btn-primary" id="btnNext3" disabled onclick="nextStep(4)">Continuar</button>
+      </div>
+    </div>
+
+    <!-- STEP 4: DADOS DO CLIENTE -->
+    <div class="panel" id="panel-4">
+      <h3>Seus dados</h3>
+      <div class="form-group">
+        <label>Seu Nome Completo</label>
+        <input type="text" id="custName" class="input-control" placeholder="Como devemos te chamar?">
+      </div>
+      <div class="form-group">
+        <label>Seu WhatsApp</label>
+        <input type="tel" id="custPhone" class="input-control" placeholder="(00) 00000-0000">
+      </div>
+
+      <!-- Resumo -->
+      <div
+        style="background: rgba(0,0,0,0.2); padding: 15px; border-radius: 12px; margin-bottom: 20px; font-size: 14px;">
+        <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+          <span style="color: var(--text-muted)">Serviço:</span>
+          <span id="summaryService" style="font-weight: 600;">-</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+          <span style="color: var(--text-muted)">Barbeiro:</span>
+          <span id="summaryStaff" style="font-weight: 600;">-</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+          <span style="color: var(--text-muted)">Data:</span>
+          <span id="summaryDate" style="font-weight: 600;">-</span>
+        </div>
+        <div style="display: flex; justify-content: space-between;">
+          <span style="color: var(--text-muted)">Horário:</span>
+          <span id="summaryTime" style="font-weight: 600;">-</span>
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 10px;">
+        <button class="btn btn-secondary" onclick="prevStep(3)">Voltar</button>
+        <button class="btn btn-primary" id="btnConfirm" onclick="confirmBooking()">Confirmar Agendamento</button>
+      </div>
+    </div>
+
+    <!-- SUCCESS -->
+    <div class="panel" id="panel-success">
+      <div class="success-card">
+        <div class="success-icon"><span class="material-symbols-rounded">check</span></div>
+        <h2 style="margin-bottom: 10px;">Agendado com Sucesso!</h2>
+        <p style="color: var(--text-muted); margin-bottom: 30px;">Seu horário foi reservado. O barbeiro será notificado.</p>
+        
+        <button class="btn btn-secondary" onclick="contactBarber()" style="width: 100%; margin-bottom: 10px; background: #25D366; color: white; border: none; display: flex; align-items: center; justify-content: center; gap: 8px;">
+          <span class="material-symbols-rounded" style="font-size: 20px;">chat</span> Falar Diretamente com o barbeiro
+        </button>
+        <button class="btn btn-primary" style="width: 100%;" onclick="window.location.reload()">Novo Agendamento</button>
+      </div>
+    </div>
+
+    <!-- PORTFOLIO -->
+    <div style="width: 100%; max-width: 500px; margin-top: 40px; margin-bottom: 60px;">
+      <h3 style="text-align: center; margin-bottom: 20px; font-size: 18px; color: var(--text-muted);">Inpire-se nos nossos estilos</h3>
+      <div id="bookingGallery" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+        <!-- Rendered by JS -->
+      </div>
+    </div>
+
+  </div>
+
+  <!-- CUSTOM COMPONENTS -->
+  <div id="modalOverlay" class="modal-overlay">
+    <div class="custom-modal">
+      <div id="modalIcon" style="font-size: 48px; margin-bottom: 15px;"></div>
+      <div class="modal-title" id="modalTitle">Título</div>
+      <div class="modal-desc" id="modalDesc">Descrição do modal aqui.</div>
+      <div class="modal-buttons">
+        <button id="btnModalCancel" class="btn-modal-cancel">Cancelar</button>
+        <button id="btnModalConfirm" class="btn-modal-confirm">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast">
+    <span id="toastIcon" class="material-symbols-rounded">check_circle</span>
+    <span id="toastMsg">Mensagem enviada!</span>
+  </div>
+
+
+  <script>
+    let shopData = null;
+    let selectedService = null;
+    let selectedStaff = null;
+    let selectedDate = null;
+    let selectedTime = null; // Fix: was missing declaration
+    
+    let channel = null;
+
+    // Configuração de Áudio
+    const navSound = new Audio('/sounds/somdenavegacao.mp3');
+
+    // Desbloqueador de áudio nas interações iniciais
+    ['click', 'mousedown', 'touchstart', 'keydown'].forEach(evt => {
+      document.addEventListener(evt, () => {
+        // Apenas "aquece" o áudio sem disparar erros de interrupção
+        navSound.muted = true;
+        navSound.play().then(() => {
+          navSound.pause();
+          navSound.muted = false;
+        }).catch(() => {});
+      }, { once: true });
+    });
+
+    // Listener Global para som em botões e todos os itens clicáveis
+    document.addEventListener('click', (e) => {
+      const target = e.target.closest('button, .service-item, .cal-day, .time-slot, .btn, a, [onclick], [role="button"], input[type="submit"], input[type="button"]');
+      if (target && !target.classList.contains('disabled') && !target.hasAttribute('disabled')) {
+        navSound.currentTime = 0;
+        navSound.play().catch(err => console.warn('[Audio] Falha ao reproduzir som de navegação:', err));
+      }
+    });
+
+    const slugParts = window.location.pathname.split('/').filter(Boolean);
+    const slug = slugParts[0] === 'b' ? decodeURIComponent(slugParts[1] || '') : '';
+
+    function showLoadError(title, msg) {
+      const overlay = document.getElementById('loadingOverlay');
+      overlay.innerHTML = `<div style="text-align:center; padding:24px; max-width:360px;">
+        <h2 style="margin-bottom:12px;">${title}</h2>
+        <p style="color:var(--text-muted); margin-bottom:24px;">${msg}</p>
+        <button class="btn btn-primary" style="width:100%;" onclick="window.location.reload()">Tentar de novo</button>
+      </div>`;
+      overlay.style.display = 'flex';
+    }
+
+    async function init() {
+      if (!slug) { showLoadError('Link incompleto', 'Este link não indica qual é a barbearia. Confira o link com a barbearia e tente de novo.'); return; }
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 12000);
+        let res;
+        try { res = await fetch(`/api/barbershop/${encodeURIComponent(slug)}`, { signal: ctrl.signal }); }
+        finally { clearTimeout(timer); }
+        if (res.status === 404) { showLoadError('Barbearia não encontrada', 'Não achamos uma barbearia com este link. Confira o endereço com a barbearia.'); return; }
+        if (!res.ok) throw new Error('Erro ' + res.status);
+        shopData = await res.json();
+
+        // Tentar buscar os horários de funcionamento salvos pelo barbeiro (gambiarra pelo client-notes)
+        try {
+          const notesRes = await fetch(`/api/barber/client-notes/${shopData.shop.owner_id}/CONFIG_HORARIOS`);
+          if (notesRes.ok) {
+            const data = await notesRes.json();
+            if (data && data.notes) shopData.working_hours = JSON.parse(data.notes);
+          }
+        } catch(e) { console.error('Erro horários:', e); }
+
+        // Aplicar Cor da Marca
+        if (shopData.shop.primary_color) {
+          document.documentElement.style.setProperty('--primary', shopData.shop.primary_color);
+        }
+
+        // Preencher nome da barbearia no cabeçalho e título
+        const shopName = shopData.shop.barbershop_name || shopData.shop.name || 'Barbearia';
+        document.getElementById('shopName').innerText = shopName;
+        document.title = `Agendar Horário - ${shopName}`;
+
+        if (shopData.shop.logo_url) {
+          const shopLogo = document.getElementById('shopLogo');
+          shopLogo.src = shopData.shop.logo_url;
+          shopLogo.style.display = 'block';
+        }
+
+        renderServices();
+        renderStaff();
+        renderCalendar();
+        renderGallery();
+
+        document.getElementById('loadingOverlay').style.display = 'none';
+        setupRealtime();
+      } catch (err) {
+        console.error('Erro ao carregar barbearia:', err);
+        showLoadError('Não foi possível carregar', 'Verifique sua internet e tente de novo. Se continuar, avise a barbearia.');
+      }
+    }
+
+    async function renderGallery() {
+      try {
+        const res = await fetch(`/api/gallery/${shopData.shop.id}`);
+        const data = await res.json();
+        const container = document.getElementById('bookingGallery');
+        if (data.length === 0) return container.parentElement.style.display = 'none';
+        
+        container.innerHTML = data.slice(0, 6).map(p => `
+          <div style="aspect-ratio: 1; border-radius: 8px; overflow: hidden; border: 1px solid var(--border);">
+            <img src="${p.photo_url}" style="width:100%; height:100%; object-fit:cover;">
+          </div>
+        `).join('');
+      } catch (err) { console.error('Gallery err:', err); }
+    }
+
+    async function setupRealtime() { setInterval(()=>{ if (selectedDate) renderTimeSlots(true); }, 30000); }
+
+    // Ao escolher uma opção, rola suavemente até os botões Voltar/Continuar
+    // ficarem visíveis — o cliente não precisa arrastar a tela para achar o
+    // botão. Se os botões já estiverem na tela, não rola nada.
+    function scrollButtonsIntoView(buttonId) {
+      const btn = document.getElementById(buttonId);
+      if (!btn) return;
+      const row = btn.parentElement || btn;
+      requestAnimationFrame(() => setTimeout(() => {
+        const rect = row.getBoundingClientRect();
+        const viewH = window.innerHeight || document.documentElement.clientHeight;
+        if (rect.top >= 0 && rect.bottom <= viewH - 8) return; // já visível
+        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const target = Math.max(0, window.scrollY + rect.bottom - viewH + 24);
+        window.scrollTo({ top: target, behavior: reduceMotion ? 'auto' : 'smooth' });
+      }, 60));
+    }
+
+    // Ao escolher o dia, mostra os horários logo abaixo do calendário
+    // (só rola se a grade de horários estiver fora da tela).
+    function scrollTimeGridIntoView() {
+      const grid = document.getElementById('timeGrid');
+      if (!grid) return;
+      requestAnimationFrame(() => setTimeout(() => {
+        const rect = grid.getBoundingClientRect();
+        const viewH = window.innerHeight || document.documentElement.clientHeight;
+        if (rect.top < viewH - 120) return; // horários já aparecem
+        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const target = Math.max(0, window.scrollY + rect.top - 16);
+        window.scrollTo({ top: target, behavior: reduceMotion ? 'auto' : 'smooth' });
+      }, 80));
+    }
+
+    // Ao trocar de etapa, volta para o topo do painel se ele ficou fora da
+    // tela (ex.: clicou em Continuar lá embaixo e a próxima etapa é mais curta).
+    function scrollPanelIntoView(panelId) {
+      const panel = document.getElementById(panelId);
+      if (!panel) return;
+      requestAnimationFrame(() => {
+        const rect = panel.getBoundingClientRect();
+        if (rect.top >= 0 && rect.top < 160) return; // topo já visível
+        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const target = Math.max(0, window.scrollY + rect.top - 16);
+        window.scrollTo({ top: target, behavior: reduceMotion ? 'auto' : 'smooth' });
+      });
+    }
+
+    function renderServices() {
+      const list = document.getElementById('servicesList');
+      list.innerHTML = '';
+      
+      if (!shopData.services || shopData.services.length === 0) {
+        list.innerHTML = `
+          <div style="text-align:center; padding: 30px; color: var(--text-muted); grid-column: 1/-1;">
+            <span style="font-size: 40px;">✂️</span>
+            <p style="margin-top: 12px; font-size: 15px;">Esta barbearia ainda não cadastrou seus serviços.<br>Entre em contato para agendar.</p>
+          </div>`;
+        return;
+      }
+      
+      shopData.services.forEach(s => {
+        const item = document.createElement('div');
+        item.className = 'service-item';
+        item.innerHTML = `
+          <div class="service-info">
+            <h4>${s.name}</h4>
+            <span>${s.duration} min</span>
+          </div>
+          <div class="service-price">R$ ${parseFloat(s.price).toFixed(2)}</div>
+        `;
+        
+        item.onclick = () => {
+          selectService(s.id, s.name, s.price);
+          document.querySelectorAll('.service-item').forEach(el => el.classList.remove('selected'));
+          item.classList.add('selected');
+        };
+        list.appendChild(item);
+      });
+    }
+
+    function selectService(id, name, price) {
+      selectedService = { id, name, price };
+      document.getElementById('btnNext1').disabled = false;
+      document.getElementById('summaryService').innerText = name;
+      scrollButtonsIntoView('btnNext1');
+    }
+
+    function renderStaff() {
+      const list = document.getElementById('staffList');
+      if (!shopData.staff || shopData.staff.length === 0) {
+        list.innerHTML = `<div class="service-item selected" style="grid-column: 1/-1; justify-content: center;">Sem preferência</div>`;
+        selectedStaff = { id: null, name: 'Sem preference' };
+        document.getElementById('btnNext2').disabled = false;
+        return;
+      }
+
+      list.innerHTML = '';
+      shopData.staff.forEach(s => {
+        const item = document.createElement('div');
+        item.className = 'service-item';
+        item.style.flexDirection = 'column';
+        item.style.textAlign = 'center';
+        item.style.gap = '8px';
+        item.innerHTML = `
+          <div style="width: 50px; height: 50px; background: var(--surface); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; border: 2px solid var(--border);">
+            ${s.name.charAt(0)}
+          </div>
+          <h4 style="font-size: 14px;">${s.name}</h4>
+        `;
+        
+        item.onclick = () => {
+          selectStaff(s.id, s.name);
+          document.querySelectorAll('#staffList .service-item').forEach(el => el.classList.remove('selected'));
+          item.classList.add('selected');
+        };
+        
+        list.appendChild(item);
+      });
+    }
+
+    function selectStaff(id, name) {
+      selectedStaff = { id, name };
+      document.querySelectorAll('#staffList .service-item').forEach(el => el.classList.remove('selected'));
+      event.currentTarget.classList.add('selected');
+      document.getElementById('btnNext2').disabled = false;
+      document.getElementById('summaryStaff').innerText = name;
+      scrollButtonsIntoView('btnNext2');
+    }
+
+    function renderCalendar() {
+      const cal = document.getElementById('calendar');
+      const today = new Date();
+      const monthNames = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+      document.getElementById('currentMonthName').innerText = monthNames[today.getMonth()];
+
+      cal.innerHTML = '<div>D</div><div>S</div><div>T</div><div>Q</div><div>Q</div><div>S</div><div>S</div>';
+
+      const firstDay = new Date(today.getFullYear(), today.getMonth(), 1).getDay();
+      const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+
+      for (let i = 0; i < firstDay; i++) cal.innerHTML += '<div class="disabled"></div>';
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const isPast = d < today.getDate();
+        cal.innerHTML += `<div class="cal-day ${isPast ? 'disabled' : ''} ${d === today.getDate() ? 'today' : ''}" 
+          onclick="${isPast ? '' : `selectDate(${d})`}" id="day-${d}">${d}</div>`;
+      }
+    }
+
+    function selectDate(day) {
+      const today = new Date();
+      selectedDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      document.querySelectorAll('.cal-day').forEach(el => el.classList.remove('selected'));
+      const dayEl = document.getElementById(`day-${day}`);
+      if (dayEl) dayEl.classList.add('selected');
+      document.getElementById('summaryDate').innerText = `${day}/${today.getMonth() + 1}`;
+      renderTimeSlots();
+      scrollTimeGridIntoView();
+    }
+
+    async function renderTimeSlots(silent = false) {
+      const grid = document.getElementById('timeGrid');
+      if (!silent) grid.innerHTML = '<p style="grid-column: 1/-1; text-align: center;">Buscando horários...</p>';
+      
+      const wh = shopData.working_hours || {};
+      const toMin = (v, fb) => { const m = String(v || '').match(/^(\d{1,2}):(\d{2})/); return m ? (+m[1]) * 60 + (+m[2]) : fb; };
+      let slots = [];
+      let curr = toMin(wh.open, 9 * 60);
+      const end = toMin(wh.close, 20 * 60);
+      const ls = toMin(wh.lunch_start, 12 * 60);
+      const le = toMin(wh.lunch_end, 13 * 60);
+      
+      // Duração pode vir como texto do banco ("30"): converter para número,
+      // senão curr + "30" vira concatenação e nenhum horário é gerado.
+      const rawDuration = selectedService && shopData.services ?
+        shopData.services.find(s => s.id === selectedService.id)?.duration : null;
+      const parsedDuration = parseInt(rawDuration, 10);
+      const serviceDuration = Number.isFinite(parsedDuration) && parsedDuration > 0 ? parsedDuration : 30;
+
+      const now = new Date();
+      const isToday = selectedDate === `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const currentTimeInMinutes = now.getHours() * 60 + now.getMinutes();
+
+      while(curr + serviceDuration <= end) {
+        // Verifica se há SOBREPOSIÇÃO com o horário de almoço
+        let overlapsLunch = (curr < le && curr + serviceDuration > ls);
+        
+        // Verifica se o horário já passou (apenas para hoje)
+        let isPast = isToday && (curr <= currentTimeInMinutes + 5); // 5 min de margem
+        
+        if (!overlapsLunch && !isPast) {
+           let hh = Math.floor(curr / 60).toString().padStart(2, '0');
+           let mm = (curr % 60).toString().padStart(2, '0');
+           slots.push(`${hh}:${mm}`);
+        }
+        curr += 30; // Sempre avança de 30 em 30min para ter várias opções
+      }
+
+      document.getElementById('btnNext3').disabled = !selectedTime;
+
+
+      try {
+        const barberParamId = shopData.shop.owner_id || shopData.shop.user_id || shopData.shop.id;
+        const staffId = selectedStaff ? selectedStaff.id : 'null';
+        const res = await fetch(`/api/appointments/occupied/${barberParamId}/${selectedDate}?staffId=${staffId}`);
+        const occupiedData = await res.json();
+        const occupied = Array.isArray(occupiedData) ? occupiedData : [];
+
+        grid.innerHTML = slots.map(t => {
+          const isOccupied = occupied.includes(t);
+          const isSelected = selectedTime === t;
+          return `<div class="time-slot ${isOccupied ? 'occupied' : ''} ${isSelected ? 'selected' : ''}" 
+            onclick="${isOccupied ? '' : `selectTime('${t}')`}">${t}</div>`;
+        }).join('');
+
+        const freeSlots = slots.filter(t => !occupied.includes(t));
+        if (slots.length === 0) {
+          grid.innerHTML = `
+            <div style="grid-column: 1/-1; background: rgba(59, 130, 246, 0.1); border: 1px dashed var(--primary); padding: 20px; border-radius: 16px; text-align: center;">
+              <p style="font-size: 14px; margin-bottom: 10px;">🕒 ${isToday ? 'Não há mais horários para hoje. Escolha outro dia!' : 'A barbearia não atende neste dia. Escolha outro dia!'}</p>
+              <button class="btn btn-secondary" onclick="showWaitlistForm()" style="font-size:13px; padding: 10px;">Entrar na Lista de Espera</button>
+            </div>
+          `;
+        } else if (freeSlots.length === 0) {
+          grid.innerHTML = `
+            <div style="grid-column: 1/-1; background: rgba(59, 130, 246, 0.1); border: 1px dashed var(--primary); padding: 20px; border-radius: 16px; text-align: center;">
+              <p style="font-size: 14px; margin-bottom: 10px;">🕒 Horários esgotados para este dia!</p>
+              <button class="btn btn-secondary" onclick="showWaitlistForm()" style="font-size:13px; padding: 10px;">Entrar na Lista de Espera</button>
+            </div>
+          `;
+        }
+      } catch (err) {
+        if (!silent) grid.innerHTML = '<p style="grid-column: 1/-1; text-align: center; color: var(--danger);">Erro ao carregar horários.</p>';
+      }
+    }
+
+    function selectTime(time) {
+      selectedTime = time;
+      document.querySelectorAll('.time-slot').forEach(el => el.classList.remove('selected'));
+      event.currentTarget.classList.add('selected');
+      document.getElementById('btnNext3').disabled = false;
+      document.getElementById('summaryTime').innerText = time;
+      scrollButtonsIntoView('btnNext3');
+    }
+
+    function showWaitlistForm() {
+      // Pula para o passo de dados para coletar nome/zap
+      nextStep(4);
+      document.getElementById('btnConfirm').onclick = confirmWaitlist;
+      document.getElementById('btnConfirm').innerText = 'Entrar na Lista';
+    }
+
+    async function confirmWaitlist() {
+      const name = document.getElementById('custName').value;
+      const phone = document.getElementById('custPhone').value;
+      if (!name || !phone) return showToast('Preencha seus dados!', 'error');
+
+      try {
+        const res = await fetch('/api/waitlist', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ barbershopId: shopData.shop.id, customerName: name, customerPhone: phone, date: selectedDate })
+        });
+        if (res.ok) {
+           document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+           document.getElementById('panel-success').classList.add('active');
+           document.querySelector('#panel-success h2').innerText = 'Você está na fila!';
+        }
+      } catch (err) { showToast('Erro ao salvar.', 'error'); }
+    }
+    function contactBarber() {
+      if (shopData && shopData.shop && shopData.shop.phone) {
+        const cleanPhone = shopData.shop.phone.replace(/\D/g, '');
+        const msg = encodeURIComponent(`Olá, acabei de realizar um agendamento na *${shopData.shop.barbershop_name || 'Barbearia'}* e gostaria de confirmar algumas informações.`);
+        window.open(`https://wa.me/55${cleanPhone}?text=${msg}`, '_blank');
+      } else {
+        showToast('Número de contato indisponível.', 'error');
+      }
+    }
+
+
+    function nextStep(step) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.getElementById(`panel-${step}`).classList.add('active');
+      scrollPanelIntoView(`panel-${step}`);
+      document.querySelectorAll('.step-dot').forEach((d, i) => {
+        if (i + 1 < step) d.className = 'step-dot done';
+        else if (i + 1 === step) d.className = 'step-dot active';
+      });
+    }
+
+    function prevStep(step) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.getElementById(`panel-${step}`).classList.add('active');
+      scrollPanelIntoView(`panel-${step}`);
+    }
+
+    async function confirmBooking() {
+      const name = document.getElementById('custName').value;
+      const phone = document.getElementById('custPhone').value;
+
+      if (!name || !phone) return showToast('Preencha seu nome e zap!', 'error');
+
+      const btn = document.getElementById('btnConfirm');
+      btn.disabled = true;
+      btn.innerText = 'Agendando...';
+
+      try {
+        const res = await fetch('/api/appointments', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            barberId: shopData.shop.owner_id || shopData.shop.user_id || shopData.shop.id,
+            customerName: name,
+            customerPhone: phone,
+            serviceId: selectedService.id,
+            serviceName: selectedService.name,
+            servicePrice: selectedService.price,
+            date: selectedDate,
+            time: selectedTime,
+            staffId: selectedStaff ? selectedStaff.id : null,
+            staffName: selectedStaff ? selectedStaff.name : null
+          })
+        });
+
+        if (res.ok) {
+          document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+          document.getElementById('panel-success').classList.add('active');
+          document.getElementById('dot-3').className = 'step-dot done';
+        } else {
+          const data = await res.json().catch(() => ({}));
+          showToast(data.error || 'Horário ocupado ou erro!', 'error');
+          btn.disabled = false;
+          btn.innerText = 'Confirmar Agendamento';
+          renderTimeSlots(true);
+        }
+      } catch (err) {
+        showToast('Erro de conexão.', 'error');
+        btn.disabled = false;
+      }
+    }
+
+    function showToast(msg, type = 'success') {
+      const toast = document.getElementById('toast');
+      const icon = document.getElementById('toastIcon');
+      const text = document.getElementById('toastMsg');
+      
+      text.innerText = msg;
+      icon.innerText = type === 'success' ? 'check_circle' : 'error';
+      toast.style.borderLeftColor = type === 'success' ? 'var(--success)' : 'var(--danger)';
+      toast.querySelector('.material-symbols-rounded').style.color = type === 'success' ? 'var(--success)' : 'var(--danger)';
+      
+      toast.classList.add('active');
+      setTimeout(() => toast.classList.remove('active'), 3000);
+    }
+
+    init();
+  </script>
+<script src="/error-log.js"></script></body>
+</html>

@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Panel - AgendaFio</title>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0b0f1a;
+      --surface: #131926;
+      --primary: #a78bfa;
+      --danger: #ef4444;
+      --success: #10b981;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --border: rgba(255, 255, 255, 0.05);
+    }
+    * { box-sizing: border-box; }
+    body { font-family: 'Outfit', sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 40px; min-height: 100vh; }
+    .container { max-width: 1000px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; gap: 20px; }
+    header div { flex: 1; }
+    h1 { font-weight: 800; background: linear-gradient(to right, #a78bfa, #f472b6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin: 0; font-size: 28px; }
+    
+    .card { background: var(--surface); border-radius: 24px; padding: 30px; border: 1px solid var(--border); margin-bottom: 30px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+    .card-title { font-size: 20px; font-weight: 700; margin-bottom: 25px; display: flex; align-items: center; gap: 10px; }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .form-group { margin-bottom: 15px; }
+    label { display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+    input, select { width: 100%; background: rgba(0,0,0,0.3); border: 1px solid var(--border); padding: 14px; border-radius: 14px; color: white; font-size: 15px; outline: none; transition: 0.3s; }
+    input:focus { border-color: var(--primary); background: rgba(0,0,0,0.5); }
+    
+    .btn { padding: 14px 24px; border-radius: 14px; border: none; font-weight: 700; cursor: pointer; transition: all 0.3s; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; }
+    .btn-primary { background: var(--primary); color: white; width: 100%; margin-top: 20px; box-shadow: 0 10px 20px rgba(167, 139, 250, 0.2); }
+    .btn-danger { background: rgba(239, 68, 68, 0.1); color: var(--danger); border: 1px solid var(--danger); }
+    .btn-success { background: rgba(16, 185, 129, 0.1); color: var(--success); border: 1px solid var(--success); }
+    
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th { text-align: left; color: var(--text-muted); padding: 15px; border-bottom: 1px solid var(--border); font-size: 13px; text-transform: uppercase; letter-spacing: 1px; }
+    td { padding: 18px 15px; border-bottom: 1px solid var(--border); font-size: 15px; }
+    .badge { padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: 800; text-transform: uppercase; }
+    .badge-pro { background: var(--success); color: white; }
+    .badge-free { background: #f97316; color: white; }
+
+    #loginOverlay { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; z-index: 9999; padding: 20px; }
+    .login-box { width: 100%; max-width: 400px; text-align: center; }
+
+    .modal-sheet { width: 100%; max-width: 400px; margin: 20px; background: var(--surface); border-radius: 24px; padding: 30px; border: 1px solid var(--border); box-shadow: 0 30px 60px rgba(0,0,0,0.5); }
+
+    /* RESPONSIVIDADE MOBILE */
+    @media (max-width: 768px) {
+      body { padding: 20px 15px; }
+      header { flex-direction: column; text-align: center; }
+      header .btn-danger { width: 100%; }
+      
+      .form-grid { grid-template-columns: 1fr; gap: 10px; }
+      .card { padding: 20px; border-radius: 20px; }
+      
+      /* Transformar Tabelas em Cards */
+      table, thead, tbody, th, td, tr { display: block; }
+      thead tr { position: absolute; top: -9999px; left: -9999px; }
+      tr { border-bottom: 1px solid var(--border); padding-bottom: 15px; margin-bottom: 15px; }
+      tr:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+      td { border: none; padding: 8px 0; position: relative; padding-left: 45%; }
+      td:before { position: absolute; left: 0; width: 40%; padding-right: 10px; white-space: nowrap; font-weight: 700; color: var(--text-muted); font-size: 12px; text-transform: uppercase; }
+      
+      /* Labels das tabelas */
+      #barberList td:nth-of-type(1):before { content: "Nome"; }
+      #barberList td:nth-of-type(2):before { content: "Email"; }
+      #barberList td:nth-of-type(3):before { content: "Plano"; }
+      #barberList td:nth-of-type(4):before { content: "Restante"; }
+      #barberList td:nth-of-type(5):before { content: "Ações"; }
+      
+      #blacklistTable td:nth-of-type(1):before { content: "Email"; }
+      #blacklistTable td:nth-of-type(2):before { content: "Motivo"; }
+      #blacklistTable td:nth-of-type(3):before { content: "Data"; }
+      #blacklistTable td:nth-of-type(4):before { content: "Ação"; }
+
+      td { display: flex; align-items: center; justify-content: flex-start; text-align: left; }
+      td button { margin-left: 0 !important; }
+      td:last-child { flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+      .btn { width: 100%; }
+    }
+  </style>
+<script>const _f=window.fetch;window.fetch=(u,o={})=>{o.headers={...(o.headers||{}),Authorization:'Bearer '+(localStorage.getItem('adminToken')||'')};return _f(u,o);};</script></head>
+<body>
+
+  <!-- ADMIN LOGIN OVERLAY -->
+  <div id="loginOverlay">
+    <div class="login-box card">
+      <h1>Admin Login</h1>
+      <div class="form-group">
+        <input type="email" id="adminEmail" placeholder="Email do Admin">
+      </div>
+      <div class="form-group">
+        <input type="password" id="adminPass" placeholder="Senha Mestra">
+      </div>
+      <button class="btn btn-primary" onclick="adminAuth()">Acessar Painel</button>
+      <p id="authError" style="color:var(--danger); margin-top:15px; font-size:14px;"></p>
+    </div>
+  </div>
+
+  <!-- CUSTOM EDIT MODAL -->
+  <div id="customEditModal" style="display: none; position: fixed; inset: 0; background: rgba(3, 7, 18, 0.8); z-index: 10000; align-items: center; justify-content: center; backdrop-filter: blur(5px); padding: 20px;">
+    <div class="modal-sheet">
+      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 20px;">
+        <span class="material-symbols-rounded" style="color: var(--primary);">edit_calendar</span>
+        <h3 style="margin: 0; font-size: 18px;">Editar Dias Restantes</h3>
+      </div>
+      <p id="editModalDesc" style="color: var(--text-muted); font-size: 14px; margin-bottom: 15px;">Defina os dias restantes (Atualmente: 0)</p>
+      <input type="number" id="editModalInput" style="margin-bottom: 20px; font-size: 16px; width: 100%; box-sizing: border-box;" min="0" autocomplete="off" />
+      <div style="display: flex; gap: 10px;">
+        <button class="btn btn-primary" onclick="submitEditDays()" style="margin-top: 0;">Salvar</button>
+        <button class="btn btn-danger" onclick="closeEditModal()" style="margin-top: 0;">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CUSTOM CONFIRM MODAL -->
+  <div id="customConfirmModal" style="display: none; position: fixed; inset: 0; background: rgba(3, 7, 18, 0.8); z-index: 10001; align-items: center; justify-content: center; backdrop-filter: blur(5px); padding: 20px;">
+    <div class="modal-sheet" style="border: 1px solid var(--danger);">
+      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 20px;">
+        <span class="material-symbols-rounded" style="color: var(--danger); font-size: 28px;">warning</span>
+        <h3 id="confirmModalTitle" style="margin: 0; font-size: 18px;">Atenção</h3>
+      </div>
+      <p id="confirmModalDesc" style="color: var(--text-muted); font-size: 14px; margin-bottom: 25px; line-height: 1.5;">Tem certeza que deseja prosseguir com esta ação?</p>
+      <div style="display: flex; gap: 10px;">
+        <button id="confirmYesBtn" class="btn btn-danger" style="margin-top: 0; flex: 1;">Sim, prosseguir</button>
+        <button onclick="closeConfirmModal()" style="margin-top: 0; padding: 12px; background: transparent; color: var(--text-muted); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; cursor: pointer; font-weight: 700; flex: 1;">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="container" id="adminPanel" style="display:none;">
+    <header>
+      <div>
+        <h1>Dashboard ADMIN</h1>
+        <p style="color:var(--text-muted)">Gerencie as contas dos barbeiros da rede.</p>
+      </div>
+      <button class="btn btn-danger" onclick="logout()">Sair</button>
+    </header>
+
+    <!-- CREATE BARBER -->
+    <div class="card">
+      <div class="card-title"><span class="material-symbols-rounded">person_add</span> Criar Conta Manualmente</div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Nome do Barbeiro</label>
+          <input type="text" id="newName">
+        </div>
+        <div class="form-group">
+          <label>Email de Acesso</label>
+          <input type="email" id="newEmail">
+        </div>
+        <div class="form-group">
+          <label>Senha Provisória</label>
+          <input type="text" id="newPass">
+        </div>
+        <div class="form-group">
+          <label>Plano</label>
+          <select id="newPlan">
+            <option value="free">FREE (Grátis)</option>
+            <option value="pro">PRO (Premium)</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="createBarber()">Criar Conta do Barbeiro</button>
+    </div>
+
+    <!-- LIST BARBERS -->
+    <div class="card">
+      <div class="card-title">
+        <span class="material-symbols-rounded">group</span> 
+        Barbeiros Cadastrados (<span id="count">0</span>)
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Nome</th>
+            <th>Email</th>
+            <th>Plano</th>
+            <th>Restante</th>
+            <th>Ações</th>
+          </tr>
+        </thead>
+        <tbody id="barberList">
+          <!-- Rendered by JS -->
+        </tbody>
+      </table>
+    </div>
+
+    <!-- BLACKLIST -->
+    <div class="card" style="border-top: 4px solid var(--danger);">
+      <div class="card-title">
+        <span class="material-symbols-rounded" style="color: var(--danger);">block</span> 
+        E-mails Bloqueados (Blacklist) (<span id="blacklistCount">0</span>)
+      </div>
+      <p style="color:var(--text-muted); font-size:14px; margin-bottom:15px;">Estes e-mails estão banidos e não podem criar conta nova. Você pode removê-los daqui para permitir testes.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Email Banido</th>
+            <th>Motivo</th>
+            <th>Data do Bloqueio</th>
+            <th>Ações</th>
+          </tr>
+        </thead>
+        <tbody id="blacklistTable">
+          <!-- Rendered by JS -->
+        </tbody>
+      </table>
+    </div>
+
+    <!-- LOGS DE ERRO -->
+    <div class="card" style="border-top: 4px solid #f59e0b;">
+      <div class="card-title"><span class="material-symbols-rounded" style="color:#f59e0b;">bug_report</span> Logs de Erro (<span id="logsCount">0</span>)</div>
+      <p style="color:var(--text-muted); font-size:14px; margin-bottom:15px;">Erros do site, do painel do barbeiro, da página de agendamento e do aplicativo aparecem aqui. Copie e envie para corrigirmos.</p>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:15px;">
+        <button class="btn btn-primary" style="margin-top:0;" onclick="loadLogs()">Atualizar logs</button>
+        <button class="btn" style="margin-top:0;" onclick="copyLogs()">Copiar logs</button>
+        <button class="btn btn-danger" style="margin-top:0;" onclick="clearLogs()">Limpar logs</button>
+      </div>
+      <div id="logsList" style="display:flex; flex-direction:column; gap:10px; max-height:480px; overflow:auto;"></div>
+    </div>
+  </div>
+
+  <script>
+    async function adminAuth() {
+      const email = document.getElementById('adminEmail').value;
+      const pass = document.getElementById('adminPass').value;
+      try {
+        const r = await fetch('/api/admin/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({email, password: pass}) });
+        const d = await r.json();
+        if (r.ok && d.token) {
+          localStorage.setItem('isAdmin', 'true');
+          localStorage.setItem('adminToken', d.token);
+          document.getElementById('loginOverlay').style.display = 'none';
+          document.getElementById('adminPanel').style.display = 'block';
+          loadBarbers(); loadBlacklist(); loadLogs(); return;
+        }
+      } catch(e) {}
+      document.getElementById('authError').innerText = 'Credenciais administrativas incorretas.';
+    }
+
+    if (localStorage.getItem('isAdmin') === 'true' && localStorage.getItem('adminToken')) {
+      document.getElementById('loginOverlay').style.display = 'none';
+      document.getElementById('adminPanel').style.display = 'block';
+      loadBarbers();
+      loadBlacklist();
+      loadLogs();
+    }
+
+    async function loadBarbers() {
+      const res = await fetch('/api/admin/barbers');
+      const barbers = await res.json();
+      document.getElementById('count').innerText = barbers.length;
+      
+      const list = document.getElementById('barberList');
+      const now = new Date();
+
+      list.innerHTML = barbers.map(b => {
+        let daysLeft = 0;
+        if (b.expires_at) {
+          const expires = new Date(b.expires_at);
+          const diff = expires - now;
+          daysLeft = Math.ceil(diff / (1000 * 60 * 60 * 24));
+        } else {
+          // Fallback caso ainda não tenha a data no banco
+          daysLeft = (b.plan === 'pro') ? 30 : 7;
+        }
+        
+        const colorClass = (b.plan === 'pro') ? 'var(--success)' : '#f97316';
+
+        return `
+          <tr>
+            <td><strong>${b.name}</strong></td>
+            <td>${b.email}</td>
+            <td><span class="badge badge-${b.plan}">${b.plan.toUpperCase()}</span></td>
+            <td>
+              <span style="color: ${colorClass}; font-weight: 800; font-size: 18px;">${daysLeft}</span> 
+              <small style="color:var(--text-muted)">dias</small>
+              <button onclick="editDays('${b.id}', '${b.plan}', ${daysLeft})" style="background:none; border:none; cursor:pointer; color:var(--primary); margin-left:8px;" title="Editar Dias Restantes">
+                <span class="material-symbols-rounded" style="font-size:16px; vertical-align:middle;">edit</span>
+              </button>
+            </td>
+            <td style="display:flex; gap:10px;">
+              <button class="btn btn-success" style="padding: 5px 10px; font-size:11px;" onclick="togglePlan('${b.id}', '${b.plan}')">Alterar Plano</button>
+              <button class="btn btn-danger" style="padding: 5px 10px; font-size:11px;" onclick="deleteBarber('${b.id}')">Excluir</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+
+    let currentLogs = [];
+    function escLog(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    async function loadLogs() {
+      try {
+        const res = await fetch('/api/admin/logs');
+        currentLogs = res.ok ? await res.json() : [];
+      } catch(e) { currentLogs = []; }
+      document.getElementById('logsCount').innerText = currentLogs.length;
+      const box = document.getElementById('logsList');
+      if (!currentLogs.length) { box.innerHTML = '<p style="color:var(--text-muted); font-size:14px;">Nenhum erro registrado. 🎉</p>'; return; }
+      box.innerHTML = currentLogs.map(l => `
+        <div style="border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:12px;">
+          <div style="font-size:12px; color:var(--text-muted);">${escLog(new Date(l.created_at).toLocaleString('pt-BR'))} • ${escLog(l.source)} • ${escLog(l.where)}</div>
+          <div style="font-size:14px; margin-top:4px; word-break:break-word;">${escLog(l.message)}</div>
+          ${l.context ? `<div style="font-size:12px; color:var(--text-muted); margin-top:4px; word-break:break-word;">${escLog(l.context)}</div>` : ''}
+        </div>`).join('');
+    }
+    async function copyLogs() {
+      const text = currentLogs.map(l => `[${new Date(l.created_at).toLocaleString('pt-BR')}] (${l.source}) ${l.where} — ${l.message}${l.context ? ' | ' + l.context : ''}`).join('\n');
+      try { await navigator.clipboard.writeText(text || 'Nenhum erro registrado.'); alert('Logs copiados!'); }
+      catch(e) { alert(text || 'Nenhum erro registrado.'); }
+    }
+    async function clearLogs() {
+      if (!confirm('Limpar todos os logs de erro?')) return;
+      await fetch('/api/admin/logs', { method: 'DELETE' });
+      loadLogs();
+    }
+
+    async function createBarber() {
+      const name = document.getElementById('newName').value;
+      const email = document.getElementById('newEmail').value;
+      const password = document.getElementById('newPass').value;
+      const plan = document.getElementById('newPlan').value;
+
+      if (!name || !email || !password) return alert('Preencha os campos!');
+
+      const res = await fetch('/api/admin/barbers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          name, email, password, plan, 
+          barbershopName: name,
+          cpf: '000.000.000-00', // Placeholders para o admin
+          phone: '(00) 00000-0000',
+          cep: '00000-000',
+          address: 'Criado via Admin',
+          addressNumber: '1',
+          city: 'Admin City',
+          state: 'AD'
+        })
+      });
+
+      if (res.ok) {
+        alert('Barbeiro criado com sucesso!');
+        loadBarbers();
+      } else {
+        const data = await res.json();
+        alert('Erro ao criar barbeiro: ' + (data.error || data.message || 'Desconhecido'));
+      }
+    }
+
+    async function togglePlan(id, currentPlan) {
+      const newPlan = currentPlan === 'free' ? 'pro' : 'free';
+      await fetch(`/api/admin/barber/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan: newPlan })
+      });
+      loadBarbers();
+    }
+
+    let editingBarber = null;
+
+    function editDays(id, plan, currentDays) {
+      editingBarber = { id, plan };
+      document.getElementById('editModalDesc').innerText = `Defina os dias restantes (Atualmente: ${currentDays})`;
+      document.getElementById('editModalInput').value = currentDays;
+      document.getElementById('customEditModal').style.display = 'flex';
+      setTimeout(() => document.getElementById('editModalInput').focus(), 100);
+    }
+
+    function closeEditModal() {
+      document.getElementById('customEditModal').style.display = 'none';
+      editingBarber = null;
+    }
+
+    async function submitEditDays() {
+      if (!editingBarber) return;
+      const val = document.getElementById('editModalInput').value;
+      if (val === '') return alert('Insira um número válido.');
+      
+      const parsedDays = parseInt(val, 10);
+      if (isNaN(parsedDays) || parsedDays < 0) return alert('Por favor, insira um número válido.');
+
+      const { id, plan } = editingBarber;
+      closeEditModal();
+
+      try {
+        const res = await fetch(`/api/admin/barber/${id}/days`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ newDaysLeft: parsedDays, plan })
+        });
+        
+        const data = await res.json();
+        
+        if (!res.ok) {
+          alert(`❌ Erro ao salvar: ${data.error || 'Erro desconhecido'}\n\nDetalhes: ${JSON.stringify(data.details || '')}`);
+          console.error('Erro ao salvar dias:', data);
+        } else {
+          console.log('✅ Dias salvos com sucesso!', data);
+        }
+      } catch (err) {
+        alert('❌ Falha de conexão com o servidor.');
+        console.error(err);
+      }
+      
+      loadBarbers();
+    }
+
+    let confirmAction = null;
+
+    function openConfirmModal(title, description, onConfirm) {
+      document.getElementById('confirmModalTitle').innerText = title;
+      document.getElementById('confirmModalDesc').innerText = description;
+      document.getElementById('customConfirmModal').style.display = 'flex';
+      confirmAction = onConfirm;
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('customConfirmModal').style.display = 'none';
+      confirmAction = null;
+    }
+
+    document.getElementById('confirmYesBtn').addEventListener('click', async () => {
+      if (confirmAction) {
+        // Mostra loading no botão e desabilita interação
+        const btn = document.getElementById('confirmYesBtn');
+        const oldText = btn.innerText;
+        btn.innerText = 'Aguarde...';
+        btn.disabled = true;
+        
+        await confirmAction();
+        
+        btn.innerText = oldText;
+        btn.disabled = false;
+        closeConfirmModal();
+      }
+    });
+
+    function deleteBarber(id) {
+      openConfirmModal(
+        'Excluir Barbeiro',
+        'Excluir este barbeiro permanentemente? Todos os seus agendamentos serão perdidos. Isso NÃO o coloca na blacklist.',
+        async () => {
+          await fetch(`/api/admin/barber/${id}`, { method: 'DELETE' });
+          loadBarbers();
+        }
+      );
+    }
+
+    async function loadBlacklist() {
+      const res = await fetch('/api/admin/blacklist');
+      const items = await res.json();
+      document.getElementById('blacklistCount').innerText = items.length;
+      
+      const list = document.getElementById('blacklistTable');
+      list.innerHTML = items.map(i => `
+        <tr>
+          <td style="font-weight:bold; color:var(--danger)">${i.email}</td>
+          <td style="color:var(--text-muted)">${i.reason === 'free_trial_self_deleted' ? 'Abuso / Trial Expirado' : i.reason}</td>
+          <td style="color:var(--text-muted)">${new Date(i.deleted_at).toLocaleDateString('pt-BR')}</td>
+          <td>
+            <button class="btn" style="background:#3b82f6; color:white; padding: 6px 12px; font-size:12px; margin:0;" onclick="removeFromBlacklist('${i.id}')">
+              Liberar E-mail
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function removeFromBlacklist(id) {
+      openConfirmModal(
+        'Liberar E-mail',
+        'Deseja remover este e-mail da blacklist? O proprietário deste e-mail poderá criar uma nova conta grátis.',
+        async () => {
+          await fetch(`/api/admin/blacklist/${id}`, { method: 'DELETE' });
+          loadBlacklist();
+        }
+      );
+    }
+
+    function logout() { localStorage.removeItem('isAdmin'); window.location.href = '/login.html'; }
+  </script>
+<script src="/error-log.js"></script></body>
+</html>
