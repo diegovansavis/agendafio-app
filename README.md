@@ -45,6 +45,17 @@ Ao aceitar ou recusar, o AgendaFio abre o WhatsApp do barbeiro com a resposta j�
 
 > **Limite honesto:** a mensagem não sai 100% sozinha. Envio totalmente automático exigiria a API oficial do WhatsApp, que é paga. Do jeito atual, é de graça para sempre — o barbeiro só confirma o envio.
 
+### 🤖 Assistente de IA (o robozinho do painel)
+Na primeira vez que o barbeiro entra, um **bonequinho mascote** se apresenta: *“Olá! Sou seu agente de IA e vou ajudar no seu dia a dia com as tarefas do seu serviço.”* Depois, ele fica no cartão **“Seu assistente”** no topo do painel (celular/aplicativo e computador), com balão de fala e dicas a partir dos dados reais da barbearia:
+
+- **Resumo do dia**: quantos cortes hoje, quem é o próximo cliente e o faturamento previsto.
+- **Pendentes**: avisa quantos agendamentos esperam aceite, com botão para aceitar direto do cartão.
+- **Buracos na agenda**: mostra os horários vagos e oferece botão para divulgar o horário ou avisar a lista de espera pelo WhatsApp.
+- **Clientes sumidos**: lembra quem não aparece há mais de 30 dias, com botão de WhatsApp e mensagem pronta para chamar de volta.
+- Botão **“✨ Nova dica”** para pedir outra dica quando quiser.
+
+Ele é útil sem encher o saco: nada de notificação toda hora — o cartão atualiza ao abrir o painel e quando a agenda muda. Cada barbeiro só vê os próprios dados, e se a IA estiver indisponível o cartão mostra o resumo simples calculado pelo sistema, sem quebrar nada.
+
 ### 🧭 Painel do barbeiro completo
 - **Agenda do dia** com agendamentos pendentes, confirmados e cancelados.
 - **Serviços**: nome, preço e duração (a duração define os horários oferecidos ao cliente).
@@ -78,6 +89,7 @@ Quem administra o AgendaFio tem um painel próprio para ver os barbeiros cadastr
 5. **Compartilhe o link da sua barbearia** no WhatsApp, Instagram e onde os clientes estiverem.
 6. Quando um cliente agendar, o celular toca em looping: **aceite ou recuse** na janela que aparece, mesmo com a tela bloqueada.
 7. Ao aceitar, o WhatsApp abre com a confirmação pronta: é só enviar.
+8. No dia a dia, o **robozinho assistente de IA** no topo do painel resume os cortes do dia e dá dicas com botão pronto para agir.
 8. Perto do fim do teste ou do PRO, renove pelo botão no painel, no Pix ou cartão.
 
 **Dica importante:** na primeira abertura, aceite a permissão de **notificações** e deixe a **bateria do AgendaFio sem restrições**. É isso que garante o som tocando na hora, mesmo com o celular bloqueado e o aplicativo fechado.

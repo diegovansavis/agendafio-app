@@ -156,6 +156,217 @@ async function processInfinitePayPayment(env, payload) {
   return { ok: true };
 }
 
+// ---------- assistente de IA (robozinho do painel) ----------
+// Resumo do dia a partir dos dados reais do próprio barbeiro. A IA só
+// reescreve fatos já calculados aqui (números, horários e nomes vêm do
+// servidor, nunca inventados pelo modelo); se ela falhar, o resumo simples
+// calculado aqui é mostrado do mesmo jeito. Cache por barbeiro no D1: só
+// chama a IA de novo quando a agenda muda ou o barbeiro pede outra dica
+// (limite diário), para ficar dentro da cota gratuita do Workers AI.
+const AI_MODELS = ['@cf/meta/llama-3.1-8b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct-fast', '@cf/meta/llama-4-scout-17b-16e-instruct'];
+const AI_MAX_PER_DAY = 20;
+function spNowParts() {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+  const p = Object.fromEntries(parts.map(x => [x.type, x.value]));
+  return { date: p.year + '-' + p.month + '-' + p.day, minutes: Number(p.hour) * 60 + Number(p.minute) };
+}
+function toMin(v, fb) { const m = String(v || '').match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : fb; }
+function toHHMM(min) { return String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0'); }
+function firstName(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
+function money(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); }
+function waPhone(phone) { let d = String(phone || '').replace(/\D/g, ''); if (d && !d.startsWith('55')) d = '55' + d; return d; }
+function fnv(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); }
+
+async function buildAssistant(env, barber, origin) {
+  const { date: today, minutes: nowMin } = spNowParts();
+  const [appointmentsAll, services, staff, waitlistAll, notes] = await Promise.all([
+    all(env, 'appointments'), all(env, 'services'), all(env, 'staff'), all(env, 'waitlist'), all(env, 'client_notes'),
+  ]);
+  const mine = appointmentsAll.filter(a => String(a.barber_id) === String(barber.id) && a.status !== 'cancelled');
+  const priceOf = a => {
+    const p = Number(a.service_price);
+    if (p > 0) return p;
+    const s = services.find(x => String(x.id) === String(a.service_id) || x.name === a.service_name);
+    return s ? Number(s.price) || 0 : 0;
+  };
+  const durationOf = a => {
+    const s = services.find(x => String(x.id) === String(a.service_id) || x.name === a.service_name);
+    const d = parseInt(s && s.duration, 10);
+    return Number.isFinite(d) && d > 0 ? d : 30;
+  };
+  const byWhen = (a, b) => a.date === b.date ? String(a.time).localeCompare(String(b.time)) : String(a.date).localeCompare(String(b.date));
+  const todayAppts = mine.filter(a => a.date === today).sort(byWhen);
+  const confirmedToday = todayAppts.filter(a => a.status === 'confirmed');
+  const pending = mine.filter(a => a.status === 'pending' && a.date >= today).sort(byWhen);
+  const upcomingToday = todayAppts.filter(a => toMin(a.time, 0) + durationOf(a) > nowMin);
+  const next = upcomingToday[0] || mine.filter(a => a.date > today).sort(byWhen)[0] || null;
+  const revenueToday = confirmedToday.reduce((s, a) => s + priceOf(a), 0);
+  const pendingRevenue = pending.filter(a => a.date === today).reduce((s, a) => s + priceOf(a), 0);
+
+  // Buracos de hoje: horários de funcionamento menos os ocupados (contando
+  // a capacidade da equipe). Só horários que ainda dá para vender.
+  let wh = {};
+  try { const cfg = notes.find(n => String(n.barber_id) === String(barber.id) && n.phone === 'CONFIG_HORARIOS'); if (cfg && cfg.notes) wh = JSON.parse(cfg.notes); } catch {}
+  const open = toMin(wh.open, 9 * 60), close = toMin(wh.close, 20 * 60);
+  const lunchStart = toMin(wh.lunch_start, 12 * 60), lunchEnd = toMin(wh.lunch_end, 13 * 60);
+  const capacity = Math.max(1, staff.filter(s => String(s.barbershop_id) === String(barber.id) && (s.status === 'active' || !s.status)).length);
+  const freeSlots = [];
+  for (let t = open; t + 30 <= close; t += 30) {
+    if (t < lunchEnd && t + 30 > lunchStart) continue;
+    if (t <= nowMin + 5) continue;
+    const busy = todayAppts.filter(a => { const s = toMin(a.time, -999); return t < s + durationOf(a) && t + 30 > s; }).length;
+    if (busy < capacity) freeSlots.push(toHHMM(t));
+  }
+  // Agrupa horários livres seguidos em janelas (ex.: 14:00–15:30).
+  const gaps = [];
+  for (const slot of freeSlots) {
+    const m = toMin(slot, 0);
+    const last = gaps[gaps.length - 1];
+    if (last && last.end === m) last.end = m + 30;
+    else gaps.push({ start: m, end: m + 30 });
+  }
+  const bigGaps = gaps.filter(g => g.end - g.start >= 60).map(g => ({ start: toHHMM(g.start), end: toHHMM(g.end) }));
+
+  // Clientes sumidos: última visita há mais de 30 dias, sem retorno marcado.
+  const futurePhones = new Set(mine.filter(a => a.date >= today).map(a => a.customer_phone));
+  const lastByPhone = new Map();
+  for (const a of [...mine].sort(byWhen)) if (a.customer_phone && a.customer_phone !== 'CONFIG_HORARIOS') lastByPhone.set(a.customer_phone, a);
+  const inactive = [...lastByPhone.values()]
+    .filter(a => !a.marketing_dismissed && !futurePhones.has(a.customer_phone))
+    .map(a => ({ a, days: Math.floor((new Date(today + 'T12:00:00') - new Date(a.date + 'T12:00:00')) / 864e5) }))
+    .filter(x => x.days > 30)
+    .sort((x, y) => y.days - x.days)
+    .slice(0, 3);
+
+  const waitToday = waitlistAll.filter(w => String(w.barbershop_id) === String(barber.id) && (!w.date || w.date >= today));
+  const shopName = barber.barbershop_name || 'sua barbearia';
+  const bookingUrl = origin + '/b/' + slugify(shopName);
+
+  const facts = {
+    hoje: today,
+    cortesHoje: todayAppts.length,
+    confirmadosHoje: confirmedToday.length,
+    restantesHoje: upcomingToday.length,
+    primeiroHoje: todayAppts[0] ? { cliente: firstName(todayAppts[0].customer_name), horario: todayAppts[0].time, servico: todayAppts[0].service_name || 'corte' } : null,
+    proximo: next ? { cliente: firstName(next.customer_name), horario: next.time, data: next.date, servico: next.service_name || 'corte', pendente: next.status === 'pending' } : null,
+    pendentes: pending.length,
+    faturamentoPrevistoHoje: Math.round(revenueToday * 100) / 100,
+    pendentesHojeValor: Math.round(pendingRevenue * 100) / 100,
+    buracos: bigGaps.slice(0, 3),
+    horariosLivres: freeSlots.slice(0, 6),
+    sumidos: inactive.map(x => ({ cliente: firstName(x.a.customer_name), dias: x.days })),
+    listaEspera: waitToday.length,
+  };
+
+  // Ações prontas (botões no cartão), em ordem de importância.
+  const actions = [];
+  if (pending[0]) actions.push({ type: 'accept', appointmentId: pending[0].id, label: '✅ Aceitar ' + firstName(pending[0].customer_name) + ' (' + pending[0].time + ')' });
+  if (waitToday[0] && freeSlots[0]) {
+    const w = waitToday[0];
+    const msg = 'Olá ' + firstName(w.customer_name) + '! Aqui é da ' + shopName + '. Abriu um horário hoje às ' + freeSlots[0] + ', quer garantir? É só responder aqui ou agendar pelo link: ' + bookingUrl;
+    actions.push({ type: 'link', label: '💬 Avisar lista de espera (' + freeSlots[0] + ')', url: 'https://wa.me/' + waPhone(w.customer_phone) + '?text=' + encodeURIComponent(msg) });
+  } else if (freeSlots[0]) {
+    const msg = '✂️ ' + shopName + ' tem horário livre hoje às ' + freeSlots[0] + '! Garanta o seu pelo link de agendamento: ' + bookingUrl;
+    actions.push({ type: 'link', label: '📣 Divulgar horário das ' + freeSlots[0], url: 'https://wa.me/?text=' + encodeURIComponent(msg) });
+  }
+  if (inactive[0]) {
+    const { a, days } = inactive[0];
+    const msg = 'Olá ' + firstName(a.customer_name) + '! Aqui é da ' + shopName + '. Faz ' + days + ' dias que você não aparece — que tal renovar o visual? Agende pelo link: ' + bookingUrl;
+    actions.push({ type: 'link', label: '💬 Chamar ' + firstName(a.customer_name) + ' (sumiu há ' + days + ' dias)', url: 'https://wa.me/' + waPhone(a.customer_phone) + '?text=' + encodeURIComponent(msg) });
+  }
+
+  // Resumo simples calculado aqui (também é a base que a IA reescreve).
+  const period = nowMin < 12 * 60 ? 'Bom dia' : nowMin < 18 * 60 ? 'Boa tarde' : 'Boa noite';
+  const parts = [];
+  if (todayAppts.length === 0) parts.push('Hoje a agenda está livre por enquanto.');
+  else parts.push('Hoje você tem ' + todayAppts.length + (todayAppts.length === 1 ? ' corte' : ' cortes') + (upcomingToday.length && upcomingToday.length !== todayAppts.length ? ' (' + upcomingToday.length + ' ainda por vir)' : '') + '.');
+  if (next && next.date === today) parts.push('O próximo é ' + firstName(next.customer_name) + ' às ' + next.time + ' (' + (next.service_name || 'corte') + ').');
+  else if (next) parts.push('O próximo cliente é ' + firstName(next.customer_name) + ' no dia ' + next.date.split('-').reverse().slice(0, 2).join('/') + ' às ' + next.time + '.');
+  if (pending.length) parts.push('Tem ' + pending.length + (pending.length === 1 ? ' agendamento pendente' : ' agendamentos pendentes') + ' esperando seu aceite.');
+  if (revenueToday > 0) parts.push('Faturamento previsto de hoje: ' + money(revenueToday) + (pendingRevenue > 0 ? ' (mais ' + money(pendingRevenue) + ' se aceitar os pendentes)' : '') + '.');
+  let tip = '';
+  if (pending.length) tip = 'Aceite os pendentes para o cliente ficar tranquilo e o horário garantido.';
+  else if (bigGaps.length) tip = 'Você tem um buraco das ' + bigGaps[0].start + ' às ' + bigGaps[0].end + ' — divulgar esse horário pode render um corte extra.';
+  else if (inactive.length) tip = firstName(inactive[0].a.customer_name) + ' sumiu há ' + inactive[0].days + ' dias. Um WhatsApp rápido pode trazer ele de volta.';
+  else if (todayAppts.length === 0) tip = 'Compartilhe seu link de agendamento nos status do WhatsApp para encher a agenda.';
+  else tip = 'Agenda no ritmo! Confira o material e deixe tudo pronto para o próximo cliente.';
+  const fallback = { message: period + ', ' + firstName(barber.name) + '! ' + parts.join(' '), tip };
+
+  const signature = fnv(JSON.stringify([
+    today, period, todayAppts.map(a => [a.id, a.status, a.time]), pending.map(a => a.id),
+    next && next.id, bigGaps, inactive.map(x => x.a.id), waitToday.map(w => w.id), revenueToday,
+  ]));
+  return { facts, actions: actions.slice(0, 3), fallback, signature, period };
+}
+
+async function aiAssistant(env, barber, origin, refresh) {
+  const { facts, actions, fallback, signature, period } = await buildAssistant(env, barber, origin);
+  const today = facts.hoje;
+  const cache = await getOne(env, 'ai_assistant_cache', barber.id);
+  const sameDay = cache && cache.date === today;
+  const count = sameDay ? Number(cache.count) || 0 : 0;
+  if (cache && cache.signature === signature && !refresh) {
+    const age = Date.now() - new Date(cache.generated_at).getTime();
+    if (cache.source === 'ia' || age < 30 * 60 * 1000)
+      return { source: cache.source, message: cache.message, tip: cache.tip, facts, actions, generatedAt: cache.generated_at, cached: true, introSeen: !!barber.ai_intro_seen_at };
+  }
+  let message = fallback.message, tip = fallback.tip, source = 'resumo';
+  if (env.AI && count < AI_MAX_PER_DAY) {
+    const angles = ['organização do dia', 'preencher horários vagos', 'trazer clientes de volta', 'cuidar bem dos clientes de hoje'];
+    const angle = angles[count % angles.length];
+    const prompt = [
+      'Você é o robozinho assistente do AgendaFio, ajudando um barbeiro brasileiro.',
+      'Reescreva o resumo abaixo de forma amigável e curta (máximo 3 frases), em português simples, começando com "' + period + '".',
+      'Preserve EXATAMENTE todos os números, horários, valores e nomes. Não invente nada que não esteja no resumo.',
+      'Depois, dê UMA dica prática e curta (1 frase) com foco em: ' + angle + (cache && cache.tip ? '. Não repita esta dica anterior: "' + cache.tip + '"' : '') + '.',
+      'Responda SOMENTE nestas duas linhas, sem markdown e sem aspas ao redor:','MENSAGEM: <o resumo reescrito>','DICA: <a dica>',
+      '',
+      'Resumo: ' + fallback.message,
+      'Dica sugerida pelos dados: ' + fallback.tip,
+    ].join('\n');
+    let lastErr = null;
+    for (const model of [...AI_MODELS.slice(0,2), ...AI_MODELS]) {
+      try {
+        const out = await Promise.race([
+          env.AI.run(model, { messages: [{ role: 'user', content: prompt }], max_tokens: 220, temperature: 0.6 }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('ai timeout ' + model)), 30000)),
+        ]);
+        const text = (out && (out.response || (out.choices && out.choices[0] && out.choices[0].message && out.choices[0].message.content))) || '';
+        const rawText = String(text || '').replace(/```(?:json)?/gi, '').trim();
+        let parsed = null;
+        const s = rawText.indexOf('{'), e = rawText.lastIndexOf('}');
+        if (s >= 0 && e > s) { try { parsed = JSON.parse(rawText.slice(s, e + 1)); } catch {} }
+        let msg = parsed && String(parsed.mensagem || '').trim().slice(0, 500);
+        let dica = parsed && String(parsed.dica || '').trim().slice(0, 300);
+        if (!msg || !dica) {
+          const m1 = rawText.match(/MENSAGEM:\s*([\s\S]*?)(?=\n\s*DICA:|$)/i);
+          const m2 = rawText.match(/DICA:\s*([\s\S]*)$/i);
+          if (m1 && m1[1].trim()) msg = m1[1].trim().replace(/\s+/g, ' ').slice(0, 500);
+          if (m2 && m2[1].trim()) dica = m2[1].trim().replace(/\s+/g, ' ').slice(0, 300);
+        }
+        if (!msg && rawText.length >= 30) { msg = rawText.replace(/\s+/g, ' ').slice(0, 500); dica = dica || fallback.tip; }
+        if (msg) msg = msg.replace(/\s*DICA:\s*[\s\S]*$/i, '').trim();
+        // Trava anti-invenção: todo número/horário da resposta precisa existir
+        // nos fatos calculados pelo servidor; senão descarta e tenta o próximo.
+        const allowedNums = new Set((fallback.message + ' ' + fallback.tip).match(/\d+(?:[.,]\d+)?/g) || []);
+        const usedNums = ((msg || '') + ' ' + (dica || '')).match(/\d+(?:[.,]\d+)?/g) || [];
+        const invented = usedNums.filter(n => !allowedNums.has(n) && !allowedNums.has(n.replace(/^0+(?=\d)/, '')));
+        if (msg && dica && invented.length === 0) { message = msg; tip = dica; source = 'ia'; break; }
+        if (invented.length) lastErr = new Error(model + ' inventou número: ' + invented.join(','));
+        if (!lastErr || !String(lastErr.message).includes('inventou')) lastErr = new Error(model + ' respondeu sem texto aproveitável');
+      } catch (err) { lastErr = err; await logError(env, 'servidor', 'ai-assistant-modelo', model + ': ' + String(err && err.message || err), ''); }
+    }
+    if (source !== 'ia' && lastErr)
+      await logError(env, 'servidor', 'ai-assistant', 'IA falhou, usando resumo simples: ' + String(lastErr && lastErr.message || lastErr), '');
+  }
+  const generatedAt = new Date().toISOString();
+  await put(env, 'ai_assistant_cache', {
+    id: String(barber.id), date: today, signature, message, tip, source,
+    count: source === 'ia' ? count + 1 : count, generated_at: generatedAt,
+  });
+  return { source, message, tip, facts, actions, generatedAt, cached: false, limited: count >= AI_MAX_PER_DAY, introSeen: !!barber.ai_intro_seen_at };
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -328,6 +539,23 @@ export default {
           list = await fetchPending();
           barberNow = await getOne(env, 'barbers', tok.id);
         }
+      }
+      // ---------- assistente de IA (robozinho do painel) ----------
+      if (path === '/api/barber/ai-assistant/intro-seen' && method === 'POST') {
+        const tok = await readToken(env, req);
+        if (!tok || tok.role !== 'barber' || !tok.id) return json({ error: 'Login necessário.' }, 401);
+        const barber = await getOne(env, 'barbers', tok.id);
+        if (!barber) return json({ error: 'Barbeiro não encontrado.' }, 404);
+        if (!barber.ai_intro_seen_at) { barber.ai_intro_seen_at = new Date().toISOString(); await put(env, 'barbers', barber); }
+        return json({ success: true, introSeen: true });
+      }
+      if (path === '/api/barber/ai-assistant' && method === 'GET') {
+        const tok = await readToken(env, req);
+        if (!tok || tok.role !== 'barber' || !tok.id) return json({ error: 'Login necessário.' }, 401);
+        const barber = await getOne(env, 'barbers', tok.id);
+        if (!barber) return json({ error: 'Barbeiro não encontrado.' }, 404);
+        const r = await aiAssistant(env, barber, url.origin, url.searchParams.get('refresh') === '1');
+        return json({ success: true, ...r });
       }
       // ---------- barbearia pública ----------
       if (seg[1] === 'barbershop' && seg[2] && method === 'GET') {
@@ -559,6 +787,7 @@ async function deleteBarber(env, id) {
   const email = (barber?.email || '').toLowerCase();
   const staffIds = new Set((await all(env, 'staff')).filter(s => String(s.barbershop_id) === String(id)).map(s => String(s.id)));
   for (const p of await all(env, 'staff_pauses')) if (staffIds.has(String(p.staff_id))) await del(env, 'staff_pauses', p.id);
+  await del(env, 'ai_assistant_cache', id);
   for (const [col, key] of [['appointments', 'barber_id'], ['services', 'barber_id'], ['expenses', 'barber_id'], ['client_notes', 'barber_id'], ['staff', 'barbershop_id'], ['waitlist', 'barbershop_id'], ['gallery', 'barbershop_id']])
     for (const r of await all(env, col)) if (String(r[key]) === String(id)) await del(env, col, r.id);
   for (const o of await all(env, 'payment_orders'))

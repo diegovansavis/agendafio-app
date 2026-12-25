@@ -1,4 +1,4 @@
-const CACHE_NAME = 'agendafio-v31';
+const CACHE_NAME = 'agendafio-v33';
 const ASSETS = [
   '/',
   '/index.html',

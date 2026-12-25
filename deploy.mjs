@@ -55,6 +55,7 @@ if (!completionJwt) throw new Error('upload sem completion jwt');
 const secrets = JSON.parse(readFileSync(join(root, '.secrets.json'), 'utf8'));
 const bindings = [
   { type: 'assets', name: 'ASSETS' },
+  { type: 'ai', name: 'AI' },
   { type: 'd1', name: 'DB', id: '70d15535-4f77-410f-8a3f-fbcec03c63eb' },
   { type: 'secret_text', name: 'AUTH_SECRET', text: secrets.AUTH_SECRET },
   { type: 'plain_text', name: 'ADMIN_EMAIL', text: secrets.ADMIN_EMAIL },
