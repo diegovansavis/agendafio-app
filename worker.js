@@ -466,7 +466,7 @@ export default {
     const method = req.method;
     try {
       // ---------- health ----------
-      if (path === '/api/health') return json({ app: 'AgendaFio', status: 'ok', version: '1.5', paymentConfigured: true, paymentProvider: 'infinitepay' });
+      if (path === '/api/health') return json({ app: 'AgendaFio', status: 'ok', version: '1.6', paymentConfigured: true, paymentProvider: 'infinitepay' });
       // ---------- admin login ----------
       if (path === '/api/admin/login' && method === 'POST') {
         if (!env.ADMIN_EMAIL || !env.ADMIN_PASSWORD_HASH) return json({ error: 'Admin não configurado.' }, 503);

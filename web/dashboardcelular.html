@@ -485,7 +485,6 @@
                 <div class="field-group" style="margin-bottom:0;"><label>Nome Completo</label><input type="text" id="profileName" disabled style="opacity:0.6;"></div>
                 <div class="field-group" style="margin-bottom:0;"><label>E-mail (Login)</label><input type="email" id="profileEmail" disabled style="opacity:0.6;"></div>
                 <div class="field-group" style="margin-bottom:0;"><label>Nome da Barbearia</label><input type="text" id="profileBarbershopName" disabled style="opacity:0.6;"></div>
-                <div class="field-group" style="margin-bottom:0;"><label>CPF/CNPJ</label><input type="text" id="profileCpf" placeholder="000.000.000-00" maxlength="18"></div>
             </div>
 
             <div class="card-title" style="font-size: 14px; margin-top: 20px; margin-bottom: 15px; color: var(--primary);">Dados Editáveis</div>
@@ -563,8 +562,13 @@
             <a href="javascript:void(0)" class="menu-item" onclick="tab('financeiro')"><span class="material-symbols-rounded">payments</span> Financeiro</a>
             <a href="javascript:void(0)" class="menu-item" onclick="tab('horarios')"><span class="material-symbols-rounded">schedule</span> Horários</a>
             <a href="javascript:void(0)" class="menu-item" onclick="tab('config')"><span class="material-symbols-rounded">settings</span> Configurações</a>
-            <button class="btn-outline" style="margin-top: auto; border-color: var(--danger); color: var(--danger);" onclick="toggleMenu(); openDeleteAccount(true)">Excluir Conta</button>
-            <button class="btn-outline" style="margin-top: 10px; border-color: var(--danger); color: var(--danger);" onclick="logout()">Sair da Conta</button>
+            <button class="btn-outline" style="margin-top: auto;" onclick="logout()">Sair da conta
+                <span style="display:block; margin-top:3px; font-size:11px; font-weight:500; color: var(--text-muted);">Só desloga neste aparelho — sua conta e seus dados ficam</span>
+            </button>
+            <div style="border-top: 1px solid var(--border); margin: 16px 0 12px;"></div>
+            <button class="btn-outline" style="border-color: var(--danger); color: var(--danger);" onclick="toggleMenu(); openDeleteAccount(true)">Excluir conta
+                <span style="display:block; margin-top:3px; font-size:11px; font-weight:500; opacity:.85;">Apaga a conta e todos os dados, sem volta</span>
+            </button>
         </div>
     </div>
 
@@ -606,14 +610,26 @@
         const PUSH_SOUND = new Audio('/sonsdenotificacao/mensagempush.mp3');
         PUSH_SOUND.loop = true;
 
+        // Fetch com prazo: nenhuma chamada pode prender a tela de carregamento.
+        function fetchComPrazo(url, opts, ms) {
+            const ctrl = ('AbortController' in window) ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(() => ctrl.abort(), ms || 8000) : null;
+            return fetch(url, { ...(opts || {}), ...(ctrl ? { signal: ctrl.signal } : {}) })
+                .finally(() => { if (timer) clearTimeout(timer); });
+        }
+
         async function init() {
+            // Trava de segurança: a tela "Preparando sua Agenda..." some em
+            // no máximo 12s, aconteça o que acontecer nas chamadas abaixo.
+            setTimeout(() => { const lo = document.getElementById('loadingOverlay'); if (lo) lo.style.display = 'none'; }, 12000);
+            try {
             const raw = localStorage.getItem('barber_user') || localStorage.getItem('user');
             if (!raw) { window.location.href = '/login.html'; return; }
             user = JSON.parse(raw);
             // Atualiza os dados do perfil do servidor (ex.: CPF salvo no cadastro)
             try {
                 const tk0 = localStorage.getItem('token');
-                const r0 = await fetch('/api/barber/' + user.id, { headers: tk0 ? { Authorization: 'Bearer ' + tk0 } : {} });
+                const r0 = await fetchComPrazo('/api/barber/' + user.id, { headers: tk0 ? { Authorization: 'Bearer ' + tk0 } : {} }, 8000);
                 if (r0.ok) { user = { ...user, ...(await r0.json()) }; localStorage.setItem('user', JSON.stringify(user)); if (localStorage.getItem('barber_user')) localStorage.setItem('barber_user', JSON.stringify(user)); }
             } catch (e) {}
             updateUIBase();
@@ -621,7 +637,8 @@
             await confirmPaymentReturn();
             await fetchData();
             if (user) setupRealtime();
-            document.getElementById('loadingOverlay').style.display = 'none';
+            } catch (e) { console.error('init', e); }
+            finally { document.getElementById('loadingOverlay').style.display = 'none'; }
             if (!IS_APP) document.getElementById('audioUnlock').style.display = 'flex';
             if (IS_APP && window.AgendaFioNative) {
                 const tk = localStorage.getItem('token');
@@ -710,8 +727,7 @@
             setVal('profileName', user.name);
             setVal('profileEmail', user.email);
             setVal('profileBarbershopName', user.barbershop_name);
-            setVal('profileCpf', user.cpf);
-            setVal('profileCep', user.cep);
+                  setVal('profileCep', user.cep);
             setVal('profileState', user.state);
             setVal('profilePhone', user.phone);
             setVal('profileCity', user.city);
@@ -740,11 +756,11 @@
             try {
                 const year = currentDate.getFullYear();
                 const [statsRes, staffRes, servRes, clientRes, holRes] = await Promise.all([
-                    fetch('/api/barber/dashboard-stats/' + user.id),
-                    fetch('/api/staff/' + user.id),
-                    fetch('/api/services/' + user.id),
-                    fetch('/api/barber/clients/' + user.id),
-                    fetch('https://brasilapi.com.br/api/feriados/v1/' + year).catch(() => ({ json: () => [] }))
+                    fetchComPrazo('/api/barber/dashboard-stats/' + user.id, {}, 10000),
+                    fetchComPrazo('/api/staff/' + user.id, {}, 10000),
+                    fetchComPrazo('/api/services/' + user.id, {}, 10000),
+                    fetchComPrazo('/api/barber/clients/' + user.id, {}, 10000),
+                    fetchComPrazo('https://brasilapi.com.br/api/feriados/v1/' + year, {}, 4000).catch(() => ({ json: () => [] }))
                 ]);
                 const d = await statsRes.json();
                 staff = await staffRes.json();
@@ -1605,18 +1621,17 @@
             const address_number = document.getElementById('profileAddressNumber').value;
             const city = document.getElementById('profileCity').value;
             const state = document.getElementById('profileState').value;
-            const cpf = document.getElementById('profileCpf').value;
             const complement = document.getElementById('profileComplement').value;
 
             try {
                 const res = await fetch('/api/barber/profile', {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ userId: user.id, phone, cep, address, address_number, complement, city, state, cpf })
+                    body: JSON.stringify({ userId: user.id, phone, cep, address, address_number, complement, city, state })
                 });
                 if (res.ok) {
                     user.phone = phone; user.cep = cep; user.address = address; 
-                    user.address_number = address_number; user.complement = complement; user.city = city; user.state = state; user.cpf = cpf;
+                    user.address_number = address_number; user.complement = complement; user.city = city; user.state = state;
                     localStorage.setItem('user', JSON.stringify(user));
                     showToast('Perfil atualizado!');
                 } else showToast('Erro ao atualizar.', 'error');
@@ -1801,18 +1816,32 @@
                 knownPending = new Set(pending.map(a => a.id));
             };
             await check();
+            let backoffMs = 5000;
             while (true) {
+                // Tela escondida/em segundo plano: quem vigia é o serviço
+                // nativo; o painel dorme para não gastar bateria dobrado.
+                if (document.hidden) {
+                    await new Promise(r => {
+                        const wake = () => { document.removeEventListener('visibilitychange', wake); r(); };
+                        document.addEventListener('visibilitychange', wake);
+                        setTimeout(wake, 60000);
+                    });
+                    if (!document.hidden) await check();
+                    continue;
+                }
                 try {
                     const tk = localStorage.getItem('token');
-                    if (!tk) { await new Promise(r => setTimeout(r, 5000)); continue; }
+                    if (!tk) { await new Promise(r => setTimeout(r, 30000)); continue; }
                     const known = knownPending ? [...knownPending].join(',') : '';
-                    const res = await fetch('/api/barber/wait-appointments?known=' + encodeURIComponent(known),
+                    const res = await fetch('/api/barber/wait-appointments?wait=150&known=' + encodeURIComponent(known),
                         { headers: { Authorization: 'Bearer ' + tk } });
                     if (!res.ok) throw new Error('HTTP ' + res.status);
+                    backoffMs = 5000;
                     const data = await res.json();
                     if (data.changed) await check();
                 } catch (e) {
-                    await new Promise(r => setTimeout(r, 2000));
+                    await new Promise(r => setTimeout(r, backoffMs));
+                    backoffMs = Math.min(backoffMs * 2, 60000);
                 }
             }
         }

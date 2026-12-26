@@ -15,7 +15,7 @@ O cliente agenda sozinho pelo **link público da barbearia**, escolhe o serviço
 
 ---
 
-**Versão atual: 1.5** (26/12/2026) — aviso de novo agendamento no canal de alarme no volume máximo (toca mesmo no silencioso e com volume baixo), vibrando em looping até aceitar ou recusar; som e vibração param juntos e o volume anterior do alarme é restaurado.
+**Versão atual: 1.6** (26/12/2026) — cadastro sem CPF, atualização sem botão Depois e tutorial de primeira abertura. Antes, a 1.5 trouxe aviso de novo agendamento no canal de alarme no volume máximo, vibrando em looping até aceitar ou recusar.
 
 ## Para quem é
 

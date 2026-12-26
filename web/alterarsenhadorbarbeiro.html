@@ -173,7 +173,7 @@
 
     <div class="input-group">
       <span class="material-symbols-rounded">badge</span>
-      <input id="cpf" type="text" placeholder="Confirme seu CPF" maxlength="14" />
+      <input id="cpf" type="text" placeholder="Confirme seu WhatsApp cadastrado" maxlength="15" />
     </div>
 
     <div class="input-group">
@@ -192,25 +192,21 @@
   </div>
 
   <script>
-    // Mask para CPF
+    // Máscara para WhatsApp
     document.getElementById('cpf').addEventListener('input', (e) => {
       let v = e.target.value.replace(/\D/g, '');
-      if (v.length <= 11) {
-        v = v.replace(/(\d{3})(\d)/, '$1.$2');
-        v = v.replace(/(\d{3})(\d)/, '$1.$2');
-        v = v.replace(/(\d{3})(\d{1,2})$/, '$1-$2');
-      }
+      v=v.slice(0,11);
       e.target.value = v;
     });
 
     async function resetPassword() {
       const email = document.getElementById('email').value;
-      const cpf = document.getElementById('cpf').value;
+      const phone = document.getElementById('cpf').value;
       const password = document.getElementById('newPassword').value;
       const confirm = document.getElementById('confirmPassword').value;
       const msg = document.getElementById('message');
 
-      if (!email || !cpf || !password || !confirm) {
+      if (!email || !phone || !password || !confirm) {
         msg.innerText = "Preencha todos os campos!";
         msg.className = "error";
         return;
@@ -232,7 +228,7 @@
         const res = await fetch('/api/auth/reset-password', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, cpf, password })
+          body: JSON.stringify({ email, phone, password })
         });
 
         const data = await res.json();

@@ -1,6 +1,1 @@
-{
-  "versionCode": 18,
-  "versionName": "1.5",
-  "apkUrl": "https://agendafio.diegovansaviscabal.workers.dev/AgendaFio.apk",
-  "notes": "AgendaFio 1.5: aviso de novo agendamento toca bem alto no canal de alarme, mesmo no silencioso e com volume baixo, vibrando até aceitar ou recusar."
-}
+{"versionCode": 19, "versionName": "1.6", "apkUrl": "https://agendafio.diegovansaviscabal.workers.dev/AgendaFio.apk", "notes": "AgendaFio 1.6: cadastro sem CPF, atualização sem Depois e tutorial de primeira abertura."}
