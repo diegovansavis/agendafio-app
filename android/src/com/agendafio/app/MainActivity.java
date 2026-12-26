@@ -83,7 +83,7 @@ public class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new NativeBridge(), "AgendaFioNative");
         setContentView(web);
-        askPermissions();
+        if (!showTutorialIfFirstTime()) askPermissions();
         if (saved != null) web.restoreState(saved);
         else web.loadUrl(BASE + "/dashboardcelular.html");
         checkUpdate();
@@ -130,6 +130,33 @@ public class MainActivity extends Activity {
         if (marca.contains("motorola") || marca.contains("moto")) return " No Motorola, marque \"Sem restrições\" (em alguns, \"Não otimizar\").";
         if (marca.contains("xiaomi") || marca.contains("redmi") || marca.contains("poco")) return " No Xiaomi/POCO/Redmi, marque \"Nenhuma restrição\" e ligue \"Início automático\" se o aviso atrasar.";
         return " Marque \"Sem restrições\" para o aviso não atrasar.";
+    }
+
+    /** Primeiros passos na primeira abertura: um item por vez, ✅ ao liberar,
+     *  login só com tudo pronto. Não bloqueia as Configurações. */
+    private boolean showTutorialIfFirstTime() {
+        SharedPreferences ui = getSharedPreferences("agendafio_ui", MODE_PRIVATE);
+        if (ui.getBoolean("tutorialSeen", false)) return false;
+        ui.edit().putBoolean("tutorialSeen", true).apply();
+        permDialogShowing = true;
+        new AlertDialog.Builder(this)
+            .setTitle("Bem-vindo ao AgendaFio ✂️")
+            .setMessage(
+                "1. Entre com a conta da sua barbearia.\n\n" +
+                "2. Compartilhe seu link de agendamento com os clientes.\n\n" +
+                "3. Novo agendamento toca em looping, mesmo bloqueado, " +
+                "até você Aceitar ou Recusar.\n\n" +
+                "Nas próximas telas deixe notificações e bateria " +
+                "sem restrições."
+            )
+            .setCancelable(false)
+            .setPositiveButton("Entendi", new android.content.DialogInterface.OnClickListener() {
+                public void onClick(android.content.DialogInterface d, int w) {
+                    permDialogShowing = false; askPermissions();
+                }
+            })
+            .show();
+        return true;
     }
 
     private void askPermissions() {
@@ -263,10 +290,9 @@ public class MainActivity extends Activity {
                     updateDialogShowing = true;
                     new AlertDialog.Builder(this)
                         .setTitle("Atualização do AgendaFio")
-                        .setMessage("Tem versão nova do aplicativo. " + notes + " Baixar e instalar agora? O Android vai pedir sua confirmação.")
-                        .setPositiveButton("Atualizar", (d, w) -> { updateDialogShowing = false; download(apkUrl); })
-                        .setNegativeButton("Depois", (d, w) -> updateDialogShowing = false)
-                        .setOnCancelListener(d -> updateDialogShowing = false)
+                        .setMessage("Tem versão nova do aplicativo. " + notes + " Toque em Atualizar agora pra continuar usando o AgendaFio. O Android vai pedir sua confirmação.")
+                        .setCancelable(false)
+                        .setPositiveButton("Atualizar agora", (d, w) -> { updateDialogShowing = false; download(apkUrl); })
                         .show();
                 });
             } catch (Exception e) {

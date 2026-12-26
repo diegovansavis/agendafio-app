@@ -486,8 +486,8 @@ export default {
       }
       // ---------- cadastro ----------
       if (path === '/api/auth/register-now' && method === 'POST') {
-        const { plan, name, email, password, cpf, phone, barbershopName, cep, address, addressNumber, complement, city, state, billingCycle } = body;
-        if (!name || !email || !password || !cpf || !phone || !barbershopName || !cep || !address || !addressNumber || !city || !state)
+        const { plan, name, email, password, phone, barbershopName, cep, address, addressNumber, complement, city, state, billingCycle } = body;
+        if (!name || !email || !password || !phone || !barbershopName || !cep || !address || !addressNumber || !city || !state)
           return json({ error: 'Preencha todos os campos obrigatórios corretamente.' }, 400);
         const blacklist = await all(env, 'email_blacklist');
         if (blacklist.some(x => (x.email || '').toLowerCase() === email.toLowerCase()))
@@ -497,7 +497,7 @@ export default {
           return json({ message: 'Este e-mail já está cadastrado.' }, 400);
         const base = {
           email, name, barbershop_name: barbershopName, password: await pbkdf2(password),
-          cpf, phone, cep, address, address_number: addressNumber, complement: complement || null, city, state,
+          phone, cep, address, address_number: addressNumber, complement: complement || null, city, state,
         };
         if (plan === 'free') {
           await put(env, 'barbers', { ...base, plan: 'free', status: 'active', expires_at: new Date(Date.now() + 7 * 864e5).toISOString() });
@@ -691,9 +691,7 @@ export default {
       if (path === '/api/barber/profile' && method === 'PATCH') {
         const u = await getOne(env, 'barbers', body.userId);
         if (!u) return json({ error: 'userId obrigatório' }, 400);
-        if (body.cpf !== undefined && String(body.cpf).replace(/\D/g, '') && ![11, 14].includes(String(body.cpf).replace(/\D/g, '').length))
-          return json({ error: 'CPF/CNPJ inválido.' }, 400);
-        for (const k of ['phone', 'address', 'address_number', 'complement', 'city', 'cep', 'state', 'cpf']) if (body[k] !== undefined) u[k] = body[k];
+        for (const k of ['phone', 'address', 'address_number', 'complement', 'city', 'cep', 'state']) if (body[k] !== undefined) u[k] = body[k];
         await put(env, 'barbers', u); return json({ success: true, message: 'Perfil atualizado com sucesso!' });
       }
       if (seg[1] === 'barber' && seg[2] === 'dashboard-stats' && method === 'GET') {
@@ -778,7 +776,7 @@ export default {
         const isPro = plan === 'pro';
         const created = await put(env, 'barbers', {
           name, email, barbershop_name: body.barbershopName || name, password: await pbkdf2(password),
-          cpf: body.cpf || '000.000.000-00', phone: body.phone || '(00) 00000-0000', cep: body.cep || '00000-000',
+          phone: body.phone || '(00) 00000-0000', cep: body.cep || '00000-000',
           address: body.address || 'Criado via Admin', address_number: body.addressNumber || '1',
           complement: null, city: body.city || 'Admin City', state: body.state || 'AD',
           plan: isPro ? 'pro' : 'free', status: 'active',
@@ -804,8 +802,10 @@ export default {
       if (path === '/api/auth/reset-password' && method === 'POST') {
         const barbers = await all(env, 'barbers');
         const u = barbers.find(b => (b.email || '').toLowerCase() === (body.email || '').toLowerCase());
-        if (!u || String(u.cpf || '').replace(/\D/g, '') !== String(body.cpf || '').replace(/\D/g, ''))
-          return json({ success: false, message: 'E-mail ou CPF inválidos.' }, 400);
+        const doc = String(body.phone || '').replace(/\D/g, '');
+        const phoneOk = doc && String(u?.phone || '').replace(/\D/g, '') === doc;
+        if (!u || !phoneOk)
+          return json({ success: false, message: 'E-mail ou WhatsApp inválidos.' }, 400);
         u.password = await pbkdf2(body.password); await put(env, 'barbers', u);
         return json({ success: true, message: 'Senha atualizada com sucesso!' });
       }

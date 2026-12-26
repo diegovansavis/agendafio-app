@@ -199,14 +199,6 @@
     </div>
 
     <div class="field-group">
-      <label class="field-label">CPF (Apenas números para segurança)</label>
-      <div class="input-wrapper">
-        <span class="material-symbols-rounded">badge</span>
-        <input id="cpf" placeholder="000.000.000-00" maxlength="14" />
-      </div>
-    </div>
-
-    <div class="field-group">
       <label class="field-label">Celular / WhatsApp</label>
       <div class="input-wrapper">
         <span class="material-symbols-rounded">call</span>
@@ -300,17 +292,8 @@
   </div>
 
   <script>
-    // Máscara para CPF
-    document.getElementById('cpf').addEventListener('input', function (e) {
-      let v = e.target.value.replace(/\D/g, '');
-      if (v.length > 11) v = v.slice(0, 11);
-      v = v.replace(/(\d{3})(\d)/, '$1.$2');
-      v = v.replace(/(\d{3})(\d)/, '$1.$2');
-      v = v.replace(/(\d{3})(\d{1,2})$/, '$1-$2');
-      e.target.value = v;
-    });
-
-    // Máscara para Celular (Dinâmica e Flexível)
+    
+// Máscara para Celular (Dinâmica e Flexível)
     const phoneInput = document.getElementById('phone');
     
     phoneInput.addEventListener('input', function (e) {
@@ -372,7 +355,6 @@
       const msgEl = document.getElementById('msg');
       const name = document.getElementById('name').value;
       const barbershopName = document.getElementById('barbershopName').value;
-      const cpf = document.getElementById('cpf').value;
       const phone = document.getElementById('phone').value;
       const cep = document.getElementById('cep').value;
       const address = document.getElementById('address').value;
@@ -387,7 +369,7 @@
       msgEl.innerText = '';
       msgEl.style.color = 'var(--danger)';
 
-      if (!name || !barbershopName || !email || !password || !cpf || !phone || !cep || !address || !addressNumber || !city || !state) {
+      if (!name || !barbershopName || !email || !password || !phone || !cep || !address || !addressNumber || !city || !state) {
         msgEl.innerText = 'Preencha todos os campos obrigatórios.';
         return;
       }
@@ -397,7 +379,7 @@
       btn.disabled = true;
 
       try {
-        const body = { plan, name, barbershopName, email, password, cpf, phone, cep, address, addressNumber, complement, city, state, billingCycle: selectedCycle };
+        const body = { plan, name, barbershopName, email, password, phone, cep, address, addressNumber, complement, city, state, billingCycle: selectedCycle };
         const res = await fetch('/api/auth/register-now', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
