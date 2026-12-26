@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
+import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.media.RingtoneManager;
 import android.net.Uri;
@@ -20,7 +21,6 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
-import android.net.wifi.WifiManager;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -64,11 +64,10 @@ public class NotifyService extends Service {
     // é congelado pelo Android/HyperOS com a tela bloqueada = atraso.
     private volatile boolean running = false;
     private Thread waitThread;
-    private PowerManager.WakeLock cpuLock;
-    private WifiManager.WifiLock wifiLock;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String, JSONObject> pending = new ConcurrentHashMap<>();
     private MediaPlayer player;
+    private int prevAlarmVolume = -1; // volume do alarme antes do aviso (restaurar ao parar)
     private Vibrator vibrator;
     private PowerManager.WakeLock wakeLock;
     private long lastLogMs = 0;
@@ -90,7 +89,6 @@ public class NotifyService extends Service {
         else if (Build.VERSION.SDK_INT >= 29)
             startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         else startForeground(1, n);
-        holdLocks();
         if (intent != null && intent.getAction() != null) {
             String id = intent.getStringExtra("id");
             if (id != null && ACTION_RESOLVED.equals(intent.getAction())) {
@@ -111,33 +109,8 @@ public class NotifyService extends Service {
     @Override public void onDestroy() {
         running = false;
         if (waitThread != null) waitThread.interrupt();
-        handler.removeCallbacksAndMessages(null); stopAlert(); releaseLocks();
+        handler.removeCallbacksAndMessages(null); stopAlert();
         super.onDestroy();
-    }
-
-    /** CPU e Wi-Fi acordados enquanto espera: sem isso o Android suspende o
-     *  aparelho com a tela bloqueada e a resposta do servidor só é processada
-     *  minutos depois, quando algo acorda o celular. */
-    private void holdLocks() {
-        try {
-            if (cpuLock == null) {
-                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-                if (pm != null) cpuLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "agendafio:espera");
-            }
-            if (cpuLock != null && !cpuLock.isHeld()) cpuLock.acquire();
-        } catch (Exception ignored) {}
-        try {
-            if (wifiLock == null) {
-                WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-                if (wm != null) wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "agendafio:espera");
-            }
-            if (wifiLock != null && !wifiLock.isHeld()) wifiLock.acquire();
-        } catch (Exception ignored) {}
-    }
-
-    private void releaseLocks() {
-        try { if (cpuLock != null && cpuLock.isHeld()) cpuLock.release(); } catch (Exception ignored) {}
-        try { if (wifiLock != null && wifiLock.isHeld()) wifiLock.release(); } catch (Exception ignored) {}
     }
 
     private void createChannels() {
@@ -203,22 +176,29 @@ public class NotifyService extends Service {
             .setContentIntent(openApp()).setOngoing(true).build();
     }
 
-    /** Conexão permanente de espera: o servidor segura a resposta por até
-     *  ~25s e devolve NA HORA que um cliente agendar (ou resolver). Ao
-     *  receber, reconecta imediatamente. Erro de rede: espera 2s e tenta
-     *  de novo, sem desistir. */
+    /** Conexão permanente de espera ECONÔMICA (1.2): o servidor segura a
+     *  resposta por até 150s e devolve NA HORA que um cliente agendar (ou
+     *  resolver) — o pacote que chega acorda o aparelho sozinho, sem trava
+     *  de CPU/Wi-Fi permanente (era o vilão da bateria: CPU nunca dormia e
+     *  o Wi-Fi ficava em potência máxima 24h, reconectando a cada 25s).
+     *  Erro de rede: espera crescente (5s até 2min) em vez de martelar. */
     private void waitLoop() {
+        long backoffMs = 5000;
         while (running) {
             SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
             String token = p.getString("token", null);
             if (token == null || token.isEmpty()) {
-                try { Thread.sleep(5000); } catch (InterruptedException e) { return; }
-                continue;
+                // Sem sessão não há o que vigiar: encerra em vez de acordar
+                // de 5 em 5s para sempre. O login religa o serviço.
+                running = false;
+                handler.post(this::stopSelf);
+                return;
             }
             try {
                 String known = String.join(",", pending.keySet());
-                String path = "/api/barber/wait-appointments?known=" + Uri.encode(known);
+                String path = "/api/barber/wait-appointments?wait=150&known=" + Uri.encode(known);
                 JSONObject j = new JSONObject(httpWait(path, token));
+                backoffMs = 5000;
                 JSONArray list = j.optJSONArray("appointments");
                 Map<String, JSONObject> fresh = new LinkedHashMap<>();
                 if (list != null) for (int i = 0; i < list.length(); i++) {
@@ -230,7 +210,8 @@ public class NotifyService extends Service {
             } catch (Exception e) {
                 if (!running) return;
                 logFailure(e);
-                try { Thread.sleep(2000); } catch (InterruptedException ie) { return; }
+                try { Thread.sleep(backoffMs); } catch (InterruptedException ie) { return; }
+                backoffMs = Math.min(backoffMs * 2, 120_000);
             }
         }
     }
@@ -238,10 +219,11 @@ public class NotifyService extends Service {
     private String httpWait(String path, String token) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(BASE + path).openConnection();
         c.setConnectTimeout(10000);
-        c.setReadTimeout(40000); // servidor segura até ~25s
+        c.setReadTimeout(180000); // servidor segura até 150s; resposta vem na hora se agendar
+        c.setRequestProperty("Connection", "keep-alive"); // reaproveita a conexão/TLS
         c.setRequestMethod("GET");
         c.setRequestProperty("Authorization", "Bearer " + token);
-        c.setRequestProperty("User-Agent", "AgendaFio-Android/13");
+        c.setRequestProperty("User-Agent", "AgendaFio-Android/15");
         int code = c.getResponseCode();
         if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
         StringBuilder sb = new StringBuilder();
@@ -296,7 +278,7 @@ public class NotifyService extends Service {
      *  segurar a resposta por até ~25s; o lembrete não precisa esperar). */
     private void checkPlanNow() {
         long now = System.currentTimeMillis();
-        if (now - lastPlanCheckMs < 30_000) return;
+        if (now - lastPlanCheckMs < 60_000) return; // a espera longa já traz o plano
         lastPlanCheckMs = now;
         new Thread(() -> {
             try {
@@ -485,6 +467,18 @@ public class NotifyService extends Service {
             }
             if (wakeLock != null && !wakeLock.isHeld()) wakeLock.acquire(30 * 60 * 1000L);
         } catch (Exception ignored) {}
+        // Volume do alarme no MÁXIMO antes de tocar: canal de alarme já fura
+        // o silencioso, mas segue o volume do alarme do aparelho — se estiver
+        // baixo, o barbeiro não escuta. Guarda o anterior e restaura ao parar.
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                if (prevAlarmVolume < 0)
+                    prevAlarmVolume = am.getStreamVolume(AudioManager.STREAM_ALARM);
+                am.setStreamVolume(AudioManager.STREAM_ALARM,
+                    am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0);
+            }
+        } catch (Exception ignored) {}
         try {
             if (player == null) {
                 player = MediaPlayer.create(this, R.raw.mensagempush);
@@ -493,6 +487,7 @@ public class NotifyService extends Service {
                         .setUsage(AudioAttributes.USAGE_ALARM)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
                     player.setLooping(true);
+                    player.setVolume(1f, 1f);
                 }
             }
             if (player != null && !player.isPlaying()) player.start();
@@ -511,6 +506,14 @@ public class NotifyService extends Service {
     private void stopAlert() {
         try { if (player != null) { player.stop(); player.release(); } } catch (Exception ignored) {}
         player = null;
+        // Som e vibração param juntos; volume do alarme volta ao que era.
+        if (prevAlarmVolume >= 0) {
+            try {
+                AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                if (am != null) am.setStreamVolume(AudioManager.STREAM_ALARM, prevAlarmVolume, 0);
+            } catch (Exception ignored) {}
+            prevAlarmVolume = -1;
+        }
         try { if (vibrator != null) vibrator.cancel(); } catch (Exception ignored) {}
         try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Exception ignored) {}
     }

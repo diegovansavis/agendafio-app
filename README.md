@@ -15,7 +15,7 @@ O cliente agenda sozinho pelo **link público da barbearia**, escolhe o serviço
 
 ---
 
-**Versão atual: 1.4** (26/12/2026) — compatibilidade Android 8+, textos curtos e leves para celular antigo/fraco, permissões por versão e dica de bateria por marca.
+**Versão atual: 1.5** (26/12/2026) — aviso de novo agendamento no canal de alarme no volume máximo (toca mesmo no silencioso e com volume baixo), vibrando em looping até aceitar ou recusar; som e vibração param juntos e o volume anterior do alarme é restaurado.
 
 ## Para quem é
 
