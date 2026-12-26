@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     // O guard abaixo só evita dois diálogos empilhados (onCreate + onResume).
     private boolean updateDialogShowing = false;
     private boolean permDialogShowing = false;
+    private long lastUpdateCheckMs = 0;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -121,6 +122,16 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Dica curta por marca: o caminho da bateria muda no Samsung,
+     *  Motorola, Xiaomi/POCO/Redmi e no Android genérico. */
+    private String dicaBateria() {
+        String marca = (Build.MANUFACTURER + " " + Build.BRAND).toLowerCase();
+        if (marca.contains("samsung")) return " No Samsung, marque \"Sem restrições\" e tire o AgendaFio de \"Aplicativos em suspensão\".";
+        if (marca.contains("motorola") || marca.contains("moto")) return " No Motorola, marque \"Sem restrições\" (em alguns, \"Não otimizar\").";
+        if (marca.contains("xiaomi") || marca.contains("redmi") || marca.contains("poco")) return " No Xiaomi/POCO/Redmi, marque \"Nenhuma restrição\" e ligue \"Início automático\" se o aviso atrasar.";
+        return " Marque \"Sem restrições\" para o aviso não atrasar.";
+    }
+
     private void askPermissions() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -135,7 +146,7 @@ public class MainActivity extends Activity {
             permDialogShowing = true;
             new AlertDialog.Builder(this)
                 .setTitle("Ative as notificações")
-                .setMessage("Sem as notificações ativadas, o AgendaFio não consegue avisar quando um cliente agendar. Toque em Ativar e permita as notificações do AgendaFio.")
+                .setMessage("Sem notificações, o AgendaFio não avisa de agendamento novo. Toque em Ativar e permita.")
                 .setPositiveButton("Ativar", (d, w) -> {
                     permDialogShowing = false;
                     try {
@@ -179,7 +190,7 @@ public class MainActivity extends Activity {
             permDialogShowing = true;
             new AlertDialog.Builder(this)
                 .setTitle("Não perder nenhum agendamento")
-                .setMessage("Para o AgendaFio avisar com som quando um cliente agendar, mesmo com o app fechado, permita o uso de bateria sem restrições na próxima tela.")
+                .setMessage("Para o AgendaFio avisar com som mesmo fechado, permita bateria sem restrições na próxima tela." + dicaBateria())
                 .setPositiveButton("Permitir", (d, w) -> {
                     permDialogShowing = false;
                     try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
@@ -194,8 +205,16 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override protected void onPause() {
+        // Economia de bateria: painel (timers, robozinho, espera da tela)
+        // dorme junto com o app; quem vigia agendamento é o NotifyService.
+        try { if (web != null) web.onPause(); } catch (Exception ignored) {}
+        super.onPause();
+    }
+
     @Override protected void onResume() {
         super.onResume();
+        try { if (web != null) web.onResume(); } catch (Exception ignored) {}
         // Voltar ao app religa o aviso de agendamentos e confere permissões.
         try { askPermissions(); } catch (Exception ignored) {}
         // Fechar e reabrir pelos recentes não passa pelo onCreate: conferir
@@ -214,6 +233,12 @@ public class MainActivity extends Activity {
 
     private void checkUpdate() {
         if (updateDialogShowing) return;
+        // Voltar ao app toda hora (ex.: retorno do WhatsApp) não precisa
+        // conferir de novo: no máximo 1x a cada 6h por esta via. A abertura
+        // do app (onCreate) zera o relógio e confere sempre.
+        long nowMs = System.currentTimeMillis();
+        if (nowMs - lastUpdateCheckMs < 6 * 3600_000L) return;
+        lastUpdateCheckMs = nowMs;
         new Thread(() -> {
             try {
                 // Cache-buster: nenhum cache (CDN/WebView) pode segurar versão velha.

@@ -1,1 +1,6 @@
-{"versionCode": 14, "versionName": "1.0.14", "apkUrl": "https://agendafio.diegovansaviscabal.workers.dev/AgendaFio.apk", "notes": "Icone novo: tesoura centralizada, sem cortar na tela inicial."}
+{
+  "versionCode": 17,
+  "versionName": "1.4",
+  "apkUrl": "https://agendafio.diegovansaviscabal.workers.dev/AgendaFio.apk",
+  "notes": "AgendaFio 1.4: compatibilidade Android 8+, textos curtos e leves para celular antigo/fraco, permissões só as que o seu Android pede e dica de bateria por marca (Samsung, Motorola, Xiaomi/POCO/Redmi)."
+}

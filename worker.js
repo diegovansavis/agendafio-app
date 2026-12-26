@@ -73,9 +73,14 @@ function ownBarber(b) { if (!b) return b; const { password, ...rest } = b; retur
 async function logError(env, source, where, message, context) {
   try {
     const clean = (v, n) => String(v == null ? '' : v).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]').replace(/\b\d{8,}\b/g, '[numero]').slice(0, n);
-    await put(env, 'error_logs', { source: clean(source, 40), where: clean(where, 200), message: clean(message, 500), context: clean(context, 500) });
+    const entry = { source: clean(source, 40), where: clean(where, 200), message: clean(message, 500), context: clean(context, 500) };
+    // Agrupa repetição: mesmo erro de novo só soma no contador e atualiza a
+    // hora da última vez, em vez de encher o painel com centenas de linhas.
     const logs = await all(env, 'error_logs');
-    if (logs.length > 500) for (const old of logs.slice(0, logs.length - 500)) await del(env, 'error_logs', old.id);
+    const dup = [...logs].reverse().find(l => l.source === entry.source && l.where === entry.where && l.message === entry.message);
+    if (dup) { dup.count = (dup.count || 1) + 1; dup.last_at = new Date().toISOString(); await put(env, 'error_logs', dup); return; }
+    await put(env, 'error_logs', { ...entry, count: 1, last_at: new Date().toISOString() });
+    if (logs.length >= 500) for (const old of logs.slice(0, logs.length - 499)) await del(env, 'error_logs', old.id);
   } catch {}
 }
 // Plano/vencimento para o lembrete sonoro no APK (sem dados sensíveis).
@@ -242,6 +247,14 @@ async function buildAssistant(env, barber, origin) {
   const shopName = barber.barbershop_name || 'sua barbearia';
   const bookingUrl = origin + '/b/' + slugify(shopName);
 
+  // Vencimento do plano: o robozinho reforça o aviso amarelo (sem substituir)
+  // quando faltam poucos dias ou quando já venceu, em tom amigável.
+  const expiresMs = barber.expires_at ? new Date(barber.expires_at).getTime() : NaN;
+  const daysLeft = Number.isFinite(expiresMs) ? Math.ceil((expiresMs - Date.now()) / 864e5) : null;
+  const planAlert = daysLeft !== null && daysLeft <= 5
+    ? { plan: barber.plan === 'pro' ? 'pro' : 'free', daysLeft, expired: daysLeft <= 0, expires_at: barber.expires_at }
+    : null;
+
   const facts = {
     hoje: today,
     cortesHoje: todayAppts.length,
@@ -256,10 +269,12 @@ async function buildAssistant(env, barber, origin) {
     horariosLivres: freeSlots.slice(0, 6),
     sumidos: inactive.map(x => ({ cliente: firstName(x.a.customer_name), dias: x.days })),
     listaEspera: waitToday.length,
+    plano: planAlert,
   };
 
   // Ações prontas (botões no cartão), em ordem de importância.
   const actions = [];
+  if (planAlert) actions.push({ type: 'renew', label: (planAlert.plan === 'pro' ? '💳 Renovar PRO' : '💳 Assinar PRO') + ' — R$ 19,90' });
   if (pending[0]) actions.push({ type: 'accept', appointmentId: pending[0].id, label: '✅ Aceitar ' + firstName(pending[0].customer_name) + ' (' + pending[0].time + ')' });
   if (waitToday[0] && freeSlots[0]) {
     const w = waitToday[0];
@@ -290,17 +305,39 @@ async function buildAssistant(env, barber, origin) {
   else if (inactive.length) tip = firstName(inactive[0].a.customer_name) + ' sumiu há ' + inactive[0].days + ' dias. Um WhatsApp rápido pode trazer ele de volta.';
   else if (todayAppts.length === 0) tip = 'Compartilhe seu link de agendamento nos status do WhatsApp para encher a agenda.';
   else tip = 'Agenda no ritmo! Confira o material e deixe tudo pronto para o próximo cliente.';
-  const fallback = { message: period + ', ' + firstName(barber.name) + '! ' + parts.join(' '), tip };
+  // Plano vencendo/vencido tem prioridade na dica do robozinho, sem tom de
+  // cobrança: ele avisa, tranquiliza sobre os dados e oferece o botão.
+  let planSentence = '', planTip = '';
+  if (planAlert) {
+    const isPro = planAlert.plan === 'pro';
+    if (planAlert.expired) {
+      planSentence = isPro
+        ? 'Só um aviso amigo: seu PRO venceu. Seus dados estão guardadinhos; renovando por mais 30 dias, você volta a usar tudo normalmente.'
+        : 'Só um aviso amigo: seu teste grátis acabou. Seus dados estão guardadinhos; assinando o PRO por 30 dias, você continua usando tudo normalmente.';
+      planTip = 'É só tocar no botão aqui do meu balão para pagar no Pix ou cartão e liberar o painel.';
+    } else {
+      const when = planAlert.daysLeft === 1 ? 'amanhã' : 'em ' + planAlert.daysLeft + ' dias';
+      planSentence = isPro
+        ? 'Só um aviso amigo: seu PRO vence ' + when + '. Renovar agora soma mais 30 dias ao que você já tem, sem perder nada.'
+        : 'Só um aviso amigo: seu teste grátis acaba ' + when + '. Se estiver gostando, assine o PRO e continue sem interrupção.';
+      planTip = 'Você pode renovar em um toque aqui no meu balão, no Pix ou cartão, quando quiser — sem pressa e sem perder os dias que restam.';
+    }
+  }
+  const fallback = {
+    message: period + ', ' + firstName(barber.name) + '! ' + parts.join(' ') + (planSentence ? ' ' + planSentence : ''),
+    tip: planTip || tip,
+  };
 
   const signature = fnv(JSON.stringify([
     today, period, todayAppts.map(a => [a.id, a.status, a.time]), pending.map(a => a.id),
     next && next.id, bigGaps, inactive.map(x => x.a.id), waitToday.map(w => w.id), revenueToday,
+    planAlert ? [planAlert.plan, planAlert.daysLeft, planAlert.expired, planAlert.expires_at] : null,
   ]));
-  return { facts, actions: actions.slice(0, 3), fallback, signature, period };
+  return { facts, actions: actions.slice(0, 3), fallback, signature, period, planAlert };
 }
 
 async function aiAssistant(env, barber, origin, refresh) {
-  const { facts, actions, fallback, signature, period } = await buildAssistant(env, barber, origin);
+  const { facts, actions, fallback, signature, period, planAlert } = await buildAssistant(env, barber, origin);
   const today = facts.hoje;
   const cache = await getOne(env, 'ai_assistant_cache', barber.id);
   const sameDay = cache && cache.date === today;
@@ -308,10 +345,12 @@ async function aiAssistant(env, barber, origin, refresh) {
   if (cache && cache.signature === signature && !refresh) {
     const age = Date.now() - new Date(cache.generated_at).getTime();
     if (cache.source === 'ia' || age < 30 * 60 * 1000)
-      return { source: cache.source, message: cache.message, tip: cache.tip, facts, actions, generatedAt: cache.generated_at, cached: true, introSeen: !!barber.ai_intro_seen_at };
+      return { source: cache.source, message: cache.message, tip: cache.tip, facts, actions, planAlert, generatedAt: cache.generated_at, cached: true, introSeen: !!barber.ai_intro_seen_at };
   }
   let message = fallback.message, tip = fallback.tip, source = 'resumo';
-  if (env.AI && count < AI_MAX_PER_DAY) {
+  // Com plano vencendo/vencido, a mensagem vai exata do servidor (a IA não
+  // reescreve), para o aviso nunca sumir nem mudar de tom.
+  if (!planAlert && env.AI && count < AI_MAX_PER_DAY) {
     const angles = ['organização do dia', 'preencher horários vagos', 'trazer clientes de volta', 'cuidar bem dos clientes de hoje'];
     const angle = angles[count % angles.length];
     const prompt = [
@@ -364,7 +403,7 @@ async function aiAssistant(env, barber, origin, refresh) {
     id: String(barber.id), date: today, signature, message, tip, source,
     count: source === 'ia' ? count + 1 : count, generated_at: generatedAt,
   });
-  return { source, message, tip, facts, actions, generatedAt, cached: false, limited: count >= AI_MAX_PER_DAY, introSeen: !!barber.ai_intro_seen_at };
+  return { source, message, tip, facts, actions, planAlert, generatedAt, cached: false, limited: count >= AI_MAX_PER_DAY, introSeen: !!barber.ai_intro_seen_at };
 }
 
 export default {
@@ -427,7 +466,7 @@ export default {
     const method = req.method;
     try {
       // ---------- health ----------
-      if (path === '/api/health') return json({ app: 'AgendaFio', status: 'ok', version: '1.0.0-cloudflare', paymentConfigured: true, paymentProvider: 'infinitepay' });
+      if (path === '/api/health') return json({ app: 'AgendaFio', status: 'ok', version: '1.4', paymentConfigured: true, paymentProvider: 'infinitepay' });
       // ---------- admin login ----------
       if (path === '/api/admin/login' && method === 'POST') {
         if (!env.ADMIN_EMAIL || !env.ADMIN_PASSWORD_HASH) return json({ error: 'Admin não configurado.' }, 503);
@@ -442,7 +481,7 @@ export default {
       }
       // ---------- logs de erro do cliente (site/painel/agendamento/APK) ----------
       if (path === '/api/logs/client' && method === 'POST') {
-        await logError(env, body.source || 'cliente', body.where || '', body.message || 'Erro sem mensagem', body.context || '');
+        await logError(env, body.source || 'cliente', body.where || '', body.message || ('Erro do cliente sem mensagem em ' + (body.where || 'tela desconhecida')), body.context || '');
         return json({ success: true });
       }
       // ---------- cadastro ----------
@@ -473,7 +512,7 @@ export default {
         return json({ checkoutUrl, orderId: order.id });
       }
       // ---------- login ----------
-      if (path === '/api/login' && method === 'POST') {
+      if ((path === '/api/login' || path === '/api/auth/login') && method === 'POST') {
         const barbers = await all(env, 'barbers');
         const user = barbers.find(b => (b.email || '').toLowerCase() === (body.email || '').toLowerCase());
         if (!user || !(await checkPassword(body.password || '', user.password))) return json({ error: 'Credenciais inválidas.' }, 401);
@@ -524,20 +563,34 @@ export default {
         if (!tok || tok.role !== 'barber' || !tok.id) return json({ error: 'Login necessário.' }, 401);
         const known = new Set((url.searchParams.get('known') || '').split(',').filter(Boolean));
         const barber = await getOne(env, 'barbers', tok.id);
-        const fetchPending = async () => (await all(env, 'appointments'))
-          .filter(a => a.barber_id === tok.id && a.status === 'pending')
-          .map(a => ({ id: a.id, customer_name: a.customer_name, customer_phone: a.customer_phone, service_name: a.service_name, date: a.date, time: a.time, created_at: a.created_at, barbershop_name: barber ? barber.barbershop_name : '' }));
-        const deadline = Date.now() + 25_000;
+        // Economia de bateria (1.2): cliente novo pede espera de até 150s
+        // (?wait=150) e reconecta 6x menos; cliente antigo sem o parâmetro
+        // continua nos 25s de sempre (o timeout dele é de 40s).
+        const waitSec = Math.min(180, Math.max(5, Number(url.searchParams.get('wait')) || 25));
+        const fetchPending = async () => {
+          await ensureSchema(env);
+          const { results } = await env.DB.prepare(
+            "SELECT data FROM records WHERE collection='appointments' AND json_extract(data,'$.barber_id')=? AND json_extract(data,'$.status')='pending' ORDER BY created_at ASC"
+          ).bind(tok.id).all();
+          return results.map(r => JSON.parse(r.data))
+            .map(a => ({ id: a.id, customer_name: a.customer_name, customer_phone: a.customer_phone, service_name: a.service_name, date: a.date, time: a.time, created_at: a.created_at, barbershop_name: barber ? barber.barbershop_name : '' }));
+        };
+        const deadline = Date.now() + waitSec * 1000;
         let list = await fetchPending();
         let barberNow = barber;
+        let lastBarberMs = Date.now();
         while (true) {
           const ids = new Set(list.map(a => a.id));
           const changed = ids.size !== known.size || [...ids].some(id => !known.has(id));
           if (changed || Date.now() >= deadline)
             return json({ appointments: list, now: new Date().toISOString(), changed, planInfo: planInfo(barberNow) });
-          await new Promise(r => setTimeout(r, 1200));
+          await new Promise(r => setTimeout(r, waitSec > 30 ? 2000 : 1200));
           list = await fetchPending();
-          barberNow = await getOne(env, 'barbers', tok.id);
+          // Plano/vencimento só precisa refrescar de vez em quando.
+          if (Date.now() - lastBarberMs > 30_000) {
+            barberNow = await getOne(env, 'barbers', tok.id);
+            lastBarberMs = Date.now();
+          }
         }
       }
       // ---------- assistente de IA (robozinho do painel) ----------
@@ -558,8 +611,8 @@ export default {
         return json({ success: true, ...r });
       }
       // ---------- barbearia pública ----------
-      if (seg[1] === 'barbershop' && seg[2] && method === 'GET') {
-        const slug = seg[2];
+      if (((seg[1] === 'barbershop' && seg[2]) || (seg[1] === 'public' && seg[2] === 'barbershop' && seg[3])) && method === 'GET') {
+        const slug = seg[1] === 'public' ? seg[3] : seg[2];
         const barbers = (await all(env, 'barbers')).filter(b => b.status === 'active');
         const shop = barbers.find(b => slugify(b.barbershop_name) === slug || (b.barbershop_name || '').toLowerCase().replace(/\s+/g, '-') === slug);
         if (!shop) return json({ error: 'Barbearia não encontrada.' }, 404);
@@ -756,7 +809,7 @@ export default {
         u.password = await pbkdf2(body.password); await put(env, 'barbers', u);
         return json({ success: true, message: 'Senha atualizada com sucesso!' });
       }
-      if (path === '/api/auth/me' && method === 'DELETE') {
+      if ((path === '/api/auth/me' || path === '/api/barber/delete-account') && method === 'DELETE') {
         // Exclusão da própria conta ("Não renovar"): exige login do dono e a
         // senha da conta, para ninguém apagar a conta de outro nem sem querer.
         const tok = await readToken(env, req);
@@ -771,7 +824,9 @@ export default {
           await put(env, 'email_blacklist', { email: u.email.toLowerCase(), reason: 'free_trial_self_deleted', deleted_at: new Date().toISOString() });
         return json({ success: true, message: 'Conta excluída.' });
       }
-      await logError(env, 'servidor', method + ' ' + path, 'Rota não encontrada (404)', '');
+      // 404 de scanner/cliente velho não é erro do app: não polui o painel.
+      const noise404 = method === 'HEAD' || path.startsWith('/api/logs/client') || path.includes('https:') || path.includes('http:');
+      if (!noise404) await logError(env, 'servidor', method + ' ' + path, 'Rota não encontrada (404)', '');
       return json({ error: 'Rota não encontrada.' }, 404);
     } catch (err) {
       await logError(env, 'servidor', method + ' ' + path, 'Erro interno: ' + String(err && err.message || err), err && err.stack || '');

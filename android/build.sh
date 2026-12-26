@@ -30,7 +30,8 @@ javac -encoding UTF-8 -source 8 -target 8 -classpath "$PLATFORM" \
   -d build/classes @build/sources.txt
 
 echo "== d8 =="
-"$BT/d8.bat" --lib "$PLATFORM" --min-api 26 --output build/dex \
+D8="$BT/d8"; [ -f "$BT/d8.bat" ] && [ ! -x "$BT/d8" ] && D8="$BT/d8.bat"
+"$D8" --lib "$PLATFORM" --min-api 26 --output build/dex \
   $(find build/classes -name '*.class')
 
 echo "== empacotar classes.dex =="

@@ -15,6 +15,8 @@ O cliente agenda sozinho pelo **link público da barbearia**, escolhe o serviço
 
 ---
 
+**Versão atual: 1.4** (26/12/2026) — compatibilidade Android 8+, textos curtos e leves para celular antigo/fraco, permissões por versão e dica de bateria por marca.
+
 ## Para quem é
 
 - Barbeiro autônomo que quer parar de marcar horário na mão.
